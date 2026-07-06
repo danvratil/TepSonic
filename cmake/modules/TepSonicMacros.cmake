@@ -7,7 +7,7 @@ macro (tepsonic_add_translations _target _languages)
         execute_process(COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/qm)
         add_custom_command(OUTPUT ${QM}
                            PRE_BUILD
-                           COMMAND Qt5::lrelease
+                           COMMAND Qt6::lrelease
                            ARGS ${TS} -qm ${QM})
         add_custom_target(${_target}_i18n_${language} DEPENDS ${QM})
         set (_translations ${_translations} ${_target}_i18n_${language})

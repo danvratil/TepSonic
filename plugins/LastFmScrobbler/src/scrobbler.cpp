@@ -24,6 +24,7 @@
 #include "lastfm.h"
 
 #include <QTimer>
+#include <algorithm>
 
 using namespace LastFm;
 
@@ -151,7 +152,7 @@ QString Scrobbler::getRequestSignature(const QUrlQuery &query)
     QUrlQuery q(query);
     // sort the list of query items alphabetically
     QList<QPair<QString, QString> > list = q.queryItems();
-    qSort(list);
+    std::sort(list.begin(), list.end());
 
     q.setQueryItems(list);
 

@@ -35,7 +35,7 @@ QModelIndexList CollectionProxyModel::getChildren(const QModelIndex item) const
 
     if (sourceModel()->hasChildren(item)) {
         for (int i = 0; i < sourceModel()->rowCount(item); i++) {
-            const QModelIndex child = item.child(i, 0);
+            const QModelIndex child = sourceModel()->index(i, 0, item);
             if (child.isValid()) {
                 result << child;
                 if (sourceModel()->hasChildren(child)) {
@@ -59,12 +59,12 @@ bool CollectionProxyModel::filterAcceptsRow(int sourceRow, const QModelIndex &so
     /* First check, if the parent is visible. If it is and it matches the filter
        then this item MUST be displayed (all children of valid parent must be visible) */
     if (item.parent().isValid())
-        if (item.parent().data().toString().contains(filterRegExp()))
+        if (item.parent().data().toString().contains(filterRegularExpression()))
             return true;
 
     /* If the parent item is not valid or does not suite the filter (previous conditions were not met) then
        check if this item fits the filter. */
-    if (item.data().toString().contains(filterRegExp()))
+    if (item.data().toString().contains(filterRegularExpression()))
         return true;
 
     /* Finally, if none the previous conditions was met, the creates a QList of all of this item's
@@ -74,7 +74,7 @@ bool CollectionProxyModel::filterAcceptsRow(int sourceRow, const QModelIndex &so
 
     // Go through all the children and if any of them matches then set canHide to false
     for (int i = 0; i < children.count(); i++) {
-        if (children.at(i).data().toString().contains(filterRegExp()))
+        if (children.at(i).data().toString().contains(filterRegularExpression()))
             return true;
     }
 

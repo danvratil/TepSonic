@@ -88,7 +88,7 @@ void CollectionView::startDrag(Qt::DropActions actions)
     QByteArray encodedData;
     QDataStream stream(&encodedData, QIODevice::WriteOnly);;
 
-    Q_FOREACH (const QModelIndex &index, indexes) {
+    for (const QModelIndex &index : indexes) {
         CollectionModel::NodeType nodeType
             = static_cast<CollectionModel::NodeType>(index.data(CollectionModel::NodeTypeRole).toUInt());
         if (nodeType == CollectionModel::TrackNodeType) {
@@ -98,7 +98,7 @@ void CollectionView::startDrag(Qt::DropActions actions)
         } else if (nodeType == CollectionModel::ArtistNodeType) {
             const int albumsCount = model()->rowCount(index);
             for (int i = 0; i < albumsCount; ++i) {
-                const QModelIndex album = index.child(i, 0);
+                const QModelIndex album = model()->index(i, 0, index);
                 loadAlbum(album, stream);
             }
         } else {
@@ -116,7 +116,7 @@ void CollectionView::loadAlbum(const QModelIndex &album, QDataStream &stream) co
 {
     const int childrenCount = model()->rowCount(album);
     for (int i = 0; i < childrenCount; ++i) {
-        const QModelIndex child = album.child(i, 0);
+        const QModelIndex child = model()->index(i, 0, album);
         stream << child.data(CollectionModel::FilePathRole).toString();
     }
 }

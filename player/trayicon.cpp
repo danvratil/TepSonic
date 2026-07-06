@@ -91,7 +91,7 @@ bool TrayIcon::event(QEvent *event)
     if (event->type() == QEvent::Wheel) {
         QWheelEvent* wheelEvent = static_cast<QWheelEvent*>(event);
         Player *player = Player::instance();
-        if (wheelEvent->delta() > 0) {
+        if (wheelEvent->angleDelta().y() > 0) {
             player->audioOutput()->setMuted(false);
             if (player->audioOutput()->volume() < 1) {
                 player->audioOutput()->setVolume(player->audioOutput()->volume() + 0.1);

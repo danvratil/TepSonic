@@ -23,10 +23,11 @@
  * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+#include <QtCore/qmetaobject.h>
+
 #include "dbusabstractadaptor.h"
 
 #include <QtCore/QDebug>
-#include <QtCore/QMetaClassInfo>
 #include <QtDBus/QDBusMessage>
 
 DBusAbstractAdaptor::DBusAbstractAdaptor(QObject *parent):

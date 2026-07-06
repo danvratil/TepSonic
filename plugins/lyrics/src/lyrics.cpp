@@ -176,7 +176,7 @@ void LyricsPlugin::lyricsInfoRetrieved(QNetworkReply *reply)
     }
 
 
-    Q_FOREACH (const QString &track, tracks_list)
+    for (const QString &track : tracks_list)
     {
         const QStringList info = track.split(QLatin1Char('\\'));
         if (info.size() != 3) {

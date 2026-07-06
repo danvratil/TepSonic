@@ -22,7 +22,6 @@
 
 #include <QDialog>
 #include <QAbstractButton>
-#include <QDirModel>
 #include <QTreeWidgetItem>
 #include <QListWidgetItem>
 

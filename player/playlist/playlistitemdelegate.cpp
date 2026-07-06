@@ -43,23 +43,23 @@ void PlaylistItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem &
     rect.setLeft(rect.left() - 3);
 
     painter->setFont(option.font);
-    painter->setPen(option.palette.text().color());
+    painter->setPen(option.palette.color(QPalette::Text));
 
     const int currentTrack = Player::instance()->currentTrack();
     const int stopTrack = Player::instance()->stopTrack();
 
     if (mappedIndex.row() == stopTrack) {
         if (mappedIndex.row() == currentTrack) {
-            painter->fillRect(rect, option.palette.link());
+            painter->fillRect(rect, option.palette.color(QPalette::Link));
         } else {
-            painter->fillRect(rect, option.palette.dark().color());
+            painter->fillRect(rect, option.palette.color(QPalette::Dark));
         }
-        painter->setPen(option.palette.light().color());
+        painter->setPen(option.palette.color(QPalette::Light));
     } else if (mappedIndex.row() == currentTrack) {
-        painter->fillRect(rect, option.palette.link());
-        painter->setPen(option.palette.highlightedText().color());
+        painter->fillRect(rect, option.palette.color(QPalette::Link));
+        painter->setPen(option.palette.color(QPalette::HighlightedText));
     } else if (option.state & QStyle::State_Selected) {
-        painter->fillRect(rect, option.palette.highlight());
+        painter->fillRect(rect, option.palette.color(QPalette::Highlight));
     }
 
     painter->drawText(QRect(option.rect.left(),

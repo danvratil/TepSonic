@@ -66,7 +66,7 @@ QString Utils::formatMilliseconds(qint64 msecs, bool forceHours)
 int Utils::formattedLengthToSeconds(const QString &formattedLength)
 {
     QTime time(0, 0, 0);
-    const QStringList times = formattedLength.split(QLatin1Char(':'), QString::SkipEmptyParts);
+    const QStringList times = formattedLength.split(QLatin1Char(':'), Qt::SkipEmptyParts);
     if (times.size() == 3) {
         time = QTime::fromString(formattedLength, QLatin1String("hh:mm:ss"));
     } else {

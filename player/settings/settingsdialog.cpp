@@ -65,7 +65,7 @@ SettingsDialog::SettingsDialog(MainWindow *parent):
     m_pages.insert(PLUGINS_PAGE, new SettingsPages::PluginsPage);
     m_pages.insert(SHORTCUTS_PAGE, new SettingsPages::ShortcutsPage);
 
-    Q_FOREACH (SettingsPage * page, m_pages) {
+    for (SettingsPage *page : m_pages) {
         m_ui->pages->addWidget(page);
         page->loadSettings();
     }
@@ -93,7 +93,7 @@ void SettingsDialog::changeEvent(QEvent *e)
 
 void SettingsDialog::dialogAccepted()
 {
-    Q_FOREACH (SettingsPage * page, m_pages) {
+    for (SettingsPage *page : m_pages) {
         page->saveSettings();
     }
 

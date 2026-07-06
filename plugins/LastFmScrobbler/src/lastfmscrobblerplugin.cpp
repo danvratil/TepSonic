@@ -123,7 +123,7 @@ void LastFmScrobblerPlugin::trackChanged()
         m_scrobbler->currentTrack()->scrobble();
     }
 
-    uint stamp = QDateTime::currentDateTime().toTime_t();
+    uint stamp = QDateTime::currentDateTime().toSecsSinceEpoch();
 
     int currentTrack = Player::instance()->currentTrack();
     if (currentTrack == -1) {

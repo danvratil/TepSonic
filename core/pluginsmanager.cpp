@@ -76,7 +76,7 @@ PluginsManager::Private::Private(PluginsManager *parent):
 PluginsManager::Private::~Private()
 {
     // Unload all plugins
-    Q_FOREACH (Plugin *plugin, pluginsList) {
+    for (Plugin *plugin : pluginsList) {
         q->disablePlugin(plugin);
         delete plugin;
     }
@@ -89,10 +89,11 @@ void PluginsManager::Private::loadPlugins()
     QList<QByteArray> pluginsDirs;
     pluginsDirs << qgetenv("QT_PLUGIN_PATH").split(':');
     pluginsDirs << QByteArray(LIBDIR) + "/qt/plugins";
+    pluginsDirs << QByteArray(LIBDIR) + "/qt6/plugins";
     pluginsDirs << QByteArray(LIBDIR) + "/qt5/plugins";
     pluginsDirs << "/usr/lib/qt/plugins";
 
-    Q_FOREACH (const QByteArray &pluginsDir, pluginsDirs) {
+    for (const QByteArray &pluginsDir : pluginsDirs) {
         const QString tepsonicPluginsDir = QString::fromLatin1(pluginsDir) + QLatin1String("/tepsonic");
         qDebug() << "Searching plugins in " << tepsonicPluginsDir;
         QDir dir(tepsonicPluginsDir);
@@ -107,7 +108,7 @@ void PluginsManager::Private::loadPlugins()
 
         qDebug() << "Plugins:" << plugins;
         // Now go through all the plugins found in the current folder
-        Q_FOREACH (const QString &filename, dir.entryList()) {
+        for (const QString &filename : dir.entryList()) {
             // Get complete path+filename
             const QString file = dir.path() + QDir::separator() + filename;
             // If the file is a library...

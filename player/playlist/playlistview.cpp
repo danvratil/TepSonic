@@ -68,7 +68,7 @@ PlaylistView::PlaylistView(QWidget *parent):
     setDropIndicatorShown(true);
     setAlternatingRowColors(true);
     setEditTriggers(QAbstractItemView::NoEditTriggers);
-    sortByColumn(-1);
+    header()->setSortIndicator(-1, Qt::AscendingOrder);
     setWordWrap(false);
     setTextElideMode(Qt::ElideRight);
     setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -101,7 +101,7 @@ PlaylistView::~PlaylistView()
 
 void PlaylistView::setFilter(const QString &filter)
 {
-    qobject_cast<QSortFilterProxyModel*>(model())->setFilterRegExp(filter);
+    qobject_cast<QSortFilterProxyModel*>(model())->setFilterRegularExpression(filter);
 }
 
 // Event: item is dragged over the widget
@@ -189,7 +189,7 @@ void PlaylistView::dropEvent(QDropEvent *event)
 
             QList<QUrl> urlList = event->mimeData()->urls();
 
-            Q_FOREACH (const QUrl &url, urlList) {
+            for (const QUrl &url : urlList) {
                 files << url.path();
             }
         }
@@ -203,11 +203,11 @@ void PlaylistView::dropEvent(QDropEvent *event)
                 const QDir dir(finfo.filePath());
                 const QStringList subfiles = dir.entryList(SupportedFormats::extensionsList(),
                                                            QDir::Files);
-                Q_FOREACH (const QString &file, subfiles) {
+                for (const QString &file : subfiles) {
                     iter.insert(finfo.filePath() + QLatin1Char('/') + file);
                 }
                 const QStringList subdirs = dir.entryList(QDir::Dirs | QDir::NoDot | QDir::NoDotDot);
-                Q_FOREACH (const QString &file, subdirs) {
+                for (const QString &file : subdirs) {
                     iter.insert(finfo.filePath() + QLatin1Char('/') + file);
                 }
                 iter.findPrevious(finfo.filePath());

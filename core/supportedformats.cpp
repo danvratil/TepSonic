@@ -39,7 +39,7 @@ QStringList SupportedFormats::extensionsList()
 
     QStringList list;
 
-    Q_FOREACH(const QString & ext, checkList) {
+    for (const QString &ext : checkList) {
         if (mimes.contains(ext)) {
             list << QString::fromLatin1("*.%1").arg(ext);
         }

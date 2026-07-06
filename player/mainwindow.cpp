@@ -51,14 +51,13 @@
 #include <QHeaderView>
 #include <QItemSelectionModel>
 #include <QDateTime>
-#include <QSignalMapper>
 #include <QActionGroup>
 #include <QDebug>
 
 #include <phonon/seekslider.h>
 #include <phonon/volumeslider.h>
 
-#include "qxtglobalshortcut.h"
+#include <qhotkey.h>
 
 Q_DECLARE_METATYPE(QModelIndex)
 
@@ -181,18 +180,15 @@ void MainWindow::createMenus()
     addAction(m_ui->menuPlaylist, QStringLiteral("PlaylistSave"),
               this, &MainWindow::savePlaylist);
 
-    QSignalMapper *signalMapper = new QSignalMapper(this);
-    connect(signalMapper, static_cast<void (QSignalMapper::*)(int)>(&QSignalMapper::mapped),
-            [=](int column) { m_ui->playlistView->setColumnHidden(column, (!m_ui->playlistView->isColumnHidden(column))); });
     QMenu *menu = m_ui->menuPlaylist->addMenu(tr("&Visible Columns"));
     for (int i = 0; i < m_ui->playlistView->header()->count(); ++i) {
         QAction *action = ActionManager::instance()->addAction(
                 QString::fromLatin1("Column%1").arg(i),
                 m_ui->playlistView->model()->headerData(i, Qt::Horizontal).toString());
         action->setCheckable(true);
-        connect(action, &QAction::triggered,
-                signalMapper, static_cast<void (QSignalMapper::*)(void)>(&QSignalMapper::map));
-        signalMapper->setMapping(action, i);
+        connect(action, &QAction::triggered, this, [this, i]() {
+            m_ui->playlistView->setColumnHidden(i, !m_ui->playlistView->isColumnHidden(i));
+        });
         menu->addAction(action);
     }
     ActionManager::instance()->addMenu(QStringLiteral("PlaylistVisibleColumns"), menu);
@@ -231,29 +227,24 @@ void MainWindow::createMenus()
 
 void MainWindow::bindShortcuts()
 {
-    QxtGlobalShortcut *sc1 = new QxtGlobalShortcut(this);
-    sc1->setShortcut(QKeySequence::fromString(Settings::instance()->shortcutPlayPause()));
-    connect(sc1, &QxtGlobalShortcut::activated,
+    QHotkey *sc1 = new QHotkey(QKeySequence::fromString(Settings::instance()->shortcutPlayPause()), true, this);
+    connect(sc1, &QHotkey::activated,
             this, &MainWindow::playPause);
 
-    QxtGlobalShortcut *sc2 = new QxtGlobalShortcut(this);
-    sc2->setShortcut(QKeySequence::fromString(Settings::instance()->shortcutStop()));
-    connect(sc2, &QxtGlobalShortcut::activated,
+    QHotkey *sc2 = new QHotkey(QKeySequence::fromString(Settings::instance()->shortcutStop()), true, this);
+    connect(sc2, &QHotkey::activated,
             Player::instance(), &Player::stop);
 
-    QxtGlobalShortcut *sc3 = new QxtGlobalShortcut(this);
-    sc3->setShortcut(QKeySequence::fromString(Settings::instance()->shortcutPreviousTrack()));
-    connect(sc3, &QxtGlobalShortcut::activated,
+    QHotkey *sc3 = new QHotkey(QKeySequence::fromString(Settings::instance()->shortcutPreviousTrack()), true, this);
+    connect(sc3, &QHotkey::activated,
             Player::instance(), &Player::next);
 
-    QxtGlobalShortcut *sc4 = new QxtGlobalShortcut(this);
-    sc4->setShortcut(QKeySequence::fromString(Settings::instance()->shortcutNextTrack()));
-    connect(sc4, &QxtGlobalShortcut::activated,
+    QHotkey *sc4 = new QHotkey(QKeySequence::fromString(Settings::instance()->shortcutNextTrack()), true, this);
+    connect(sc4, &QHotkey::activated,
             Player::instance(), &Player::previous);
 
-    QxtGlobalShortcut *sc5 = new QxtGlobalShortcut(this);
-    sc5->setShortcut(QKeySequence::fromString(Settings::instance()->shortcutToggleWindow()));
-    connect(sc5, &QxtGlobalShortcut::activated,
+    QHotkey *sc5 = new QHotkey(QKeySequence::fromString(Settings::instance()->shortcutToggleWindow()), true, this);
+    connect(sc5, &QHotkey::activated,
             this, &MainWindow::toggleWindowVisible);
 }
 

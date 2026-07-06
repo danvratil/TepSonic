@@ -20,6 +20,8 @@
 #include "changeshortcutdialog.h"
 #include "ui_changeshortcutdialog.h"
 
+#include <QKeyCombination>
+
 using namespace SettingsPages;
 
 ChangeShortcutDialog::ChangeShortcutDialog(const QModelIndex &index, QWidget *parent) :
@@ -59,7 +61,7 @@ void ChangeShortcutDialog::changeEvent(QEvent *e)
 void ChangeShortcutDialog::keyReleaseEvent(QKeyEvent *e)
 {
     if (m_modifiers.contains(e->modifiers())) {
-        m_shortcut = QKeySequence(e->modifiers() + e->key());
+        m_shortcut = QKeySequence(QKeyCombination(e->modifiers(), Qt::Key(e->key())));
         m_ui->currentShortcut->setText(m_shortcut.toString(QKeySequence::NativeText));
     }
 }

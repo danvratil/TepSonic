@@ -54,7 +54,7 @@ Cache::~Cache()
     QDomElement rootElement = document.createElement(QLatin1String("tracks"));
     document.appendChild(rootElement);
 
-    Q_FOREACH (Track *track, m_cache) {
+    for (Track *track : m_cache) {
         QDomElement trackElement = document.createElement(QLatin1String("track"));
         const MetaData metaData = track->metaData();
         trackElement.setAttribute(QLatin1String("track"), metaData.title());

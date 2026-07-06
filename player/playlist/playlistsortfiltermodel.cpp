@@ -36,13 +36,13 @@ bool PlaylistSortFilterModel::filterAcceptsRow(int sourceRow, const QModelIndex 
 {
     Q_UNUSED(sourceParent);
 
-    if (filterRegExp().isEmpty()) {
+    if (filterRegularExpression().pattern().isEmpty()) {
         return true;
     }
 
     for (int i = 0; i < columnCount(); ++i) {
         const QModelIndex idx = sourceModel()->index(sourceRow, i);
-        if (idx.data().toString().contains(filterRegExp())) {
+        if (idx.data().toString().contains(filterRegularExpression())) {
             return true;
         }
     }

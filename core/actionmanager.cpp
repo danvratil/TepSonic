@@ -57,23 +57,23 @@ void ActionManager::Private::initDefaultActions()
 
     q->addAction(QStringLiteral("Settings"), QObject::tr("Se&ttings"));
     q->addAction(QStringLiteral("ToggleWindow"), QObject::tr("&Show/Hide"), QIcon(),
-                 QKeySequence(Qt::CTRL + Qt::Key_H));
+                 QKeySequence(Qt::CTRL | Qt::Key_H));
     q->addAction(QStringLiteral("Quit"), QObject::tr("&Quit"), QIcon(QStringLiteral(":/icons/quit")),
-                 QKeySequence(Qt::CTRL + Qt::Key_Q));
+                 QKeySequence(Qt::CTRL | Qt::Key_Q));
 
     q->addAction(QStringLiteral("PlaylistClear"), QObject::tr("Clear &Playlist"),
-                 QIcon(QStringLiteral(":/icons/clearList")), QKeySequence(Qt::CTRL + Qt::Key_C));
+                 QIcon(QStringLiteral(":/icons/clearList")), QKeySequence(Qt::CTRL | Qt::Key_C));
     q->addAction(QStringLiteral("PlaylistShuffle"), QObject::tr("Shu&ffle"),
-                 QIcon(QStringLiteral(":/icons/shuffle")), QKeySequence(Qt::CTRL + Qt::Key_F));
+                 QIcon(QStringLiteral(":/icons/shuffle")), QKeySequence(Qt::CTRL | Qt::Key_F));
     q->addAction(QStringLiteral("PlaylistSave"), QObject::tr("&Save"),
-                 QIcon(QStringLiteral(":/icons/save")), QKeySequence(Qt::CTRL + Qt::Key_S));
+                 QIcon(QStringLiteral(":/icons/save")), QKeySequence(Qt::CTRL | Qt::Key_S));
 
     q->addAction(QStringLiteral("PlayerPreviousTrack"), QObject::tr("P&revious track"),
-                 QIcon(QStringLiteral(":icons/backward")), QKeySequence(Qt::CTRL + Qt::Key_P));
+                 QIcon(QStringLiteral(":icons/backward")), QKeySequence(Qt::CTRL | Qt::Key_P));
     q->addAction(QStringLiteral("PlayerNextTrack"), QObject::tr("&Next track"),
-                 QIcon(QStringLiteral(":icons/forward")), QKeySequence(Qt::CTRL + Qt::Key_N));
+                 QIcon(QStringLiteral(":icons/forward")), QKeySequence(Qt::CTRL | Qt::Key_N));
     q->addAction(QStringLiteral("PlayerStop"), QObject::tr("&Stop"),
-                 QIcon(QStringLiteral(":icons/stop")), QKeySequence(Qt::CTRL + Qt::Key_B));
+                 QIcon(QStringLiteral(":icons/stop")), QKeySequence(Qt::CTRL | Qt::Key_B));
     q->addAction(QStringLiteral("PlayerPlayPause"), QObject::tr("&Play/Pause"),
                  QIcon(QStringLiteral(":icons/start")), QKeySequence(Qt::Key_Space));
 

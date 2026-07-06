@@ -1,7 +1,6 @@
 include_directories(${CMAKE_BINARY_DIR}/core
                     ${CMAKE_CURRENT_BINARY_DIR}
                     ${CMAKE_CURRENT_SOURCE_DIR}
-                    ${CMAKE_SOURCE_DIR}/3rdparty/qxt
                     bookmarks
                     collections
                     playlist)
@@ -50,8 +49,8 @@ set(player_RCCS
 )
 
 
-qt5_wrap_ui(player_QUIS_HDRS ${player_QUIS})
-qt5_add_resources(player_RCCS_SRCS ${player_RCCS})
+qt_wrap_ui(player_QUIS_HDRS ${player_QUIS})
+qt_add_resources(player_RCCS_SRCS ${player_RCCS})
 
 if (WIN32)
   set(GUI_TYPE WIN32)
@@ -66,27 +65,23 @@ add_executable(tepsonic
                ${TRANSLATIONS_BINARY}
 )
 
-set(QXT_LIBRARIES qxt)
-if (UNIX)
-    set(QXT_LIBRARIES ${QXT_LIBRARIES} Qt5::X11Extras ${X11_LIBRARIES})
-endif ()
+target_include_directories(tepsonic PRIVATE ${TAGLIB_INCLUDES})
 
 target_link_libraries(tepsonic
                       tepsonic_core
-                      Qt5::Core
-                      Qt5::Gui
-                      Qt5::Sql
-                      Qt5::Widgets
-                      Qt5::Concurrent
-                      ${PHONON_LIBRARIES}
+                      qhotkey
+                      Qt6::Core
+                      Qt6::Gui
+                      Qt6::Sql
+                      Qt6::Widgets
+                      Qt6::Concurrent
+                      Phonon::phonon4qt6
                       ${TAGLIB_LIBRARIES}
-                      ${QXT_LIBRARIES}
 )
 
 set(player_TSS cs)
 tepsonic_add_translations(tepsonic ${player_TSS})
 
-# standard instalation of the binary
 install(TARGETS tepsonic
         DESTINATION ${BIN_INSTALL_DIR}
 )

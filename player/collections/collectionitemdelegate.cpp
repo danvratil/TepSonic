@@ -44,7 +44,7 @@ void CollectionItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem
 
     // Set default font and color
     painter->setFont(option.font);
-    painter->setPen(option.palette.text().color());
+    painter->setPen(option.palette.color(QPalette::Text));
 
     // We need to remap the modelIndex from the proxy model to the original model
     //QModelIndex mappedIndex = m_proxyModel->mapToSource(index);
@@ -78,7 +78,7 @@ void CollectionItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem
         if (option.state & QStyle::State_Selected) {
             QRect rect(option.rect);
             rect.setLeft(rect.left() - 3);
-            painter->fillRect(rect, option.palette.highlight());
+            painter->fillRect(rect, option.palette.color(QPalette::Highlight));
         }
 
         // Draw first row containing the interpret/album/track name
@@ -106,7 +106,7 @@ void CollectionItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem
         // Draw collection/album/track length
         const int d = index.data(CollectionModel::DurationRole).toInt() * 1000;
         const QString duration = Utils::formatMilliseconds(d, type != CollectionModel::TrackNodeType);
-        const int textLength = painter->fontMetrics().width(duration + QLatin1Char(' '));
+        const int textLength = painter->fontMetrics().horizontalAdvance(duration + QLatin1Char(' '));
         painter->drawText(QPoint((painter->viewport().width() - textLength),
                                  bottomLine),
                           duration);

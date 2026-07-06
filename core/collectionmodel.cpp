@@ -68,7 +68,7 @@ void CollectionModel::Private::populateArtists()
 {
     pendingNodes.insert(root);
     QFutureWatcher<Node::List> *watcher = new QFutureWatcher<Node::List>();
-    QFuture<Node::List> future = QtConcurrent::run<Node::List>(this, &CollectionModel::Private::populateArtistsRunnable);
+    QFuture<Node::List> future = QtConcurrent::run(&CollectionModel::Private::populateArtistsRunnable, this);
     watcher->setFuture(future);
     connect(watcher, &QFutureWatcher<Node::List>::finished,
             this, &CollectionModel::Private::onArtistsPopulated);
@@ -130,7 +130,7 @@ void CollectionModel::Private::onArtistsPopulated()
     pendingNodes.remove(root);
 
     q->beginInsertRows(QModelIndex(), 0, nodes.count() - 1);
-    Q_FOREACH (Node *node, nodes) {
+    for (Node *node : nodes) {
         root->addChild(node);
         artists.insert(node->internalId, node);
     }
@@ -147,7 +147,7 @@ void CollectionModel::Private::populateAlbums(Node *parentNode)
 
     QFutureWatcher<Node::List> *watcher = new QFutureWatcher<Node::List>();
     watcher->setProperty("ParentNode", QVariant::fromValue(parentNode));
-    QFuture<Node::List> future = QtConcurrent::run<Node::List>(this, &CollectionModel::Private::populateAlbumsRunnable, parentNode);
+    QFuture<Node::List> future = QtConcurrent::run(&CollectionModel::Private::populateAlbumsRunnable, this, parentNode);
     watcher->setFuture(future);
     connect(watcher, &QFutureWatcher<Node::List>::finished,
             this, &CollectionModel::Private::onAlbumsPopulated);
@@ -219,7 +219,7 @@ void CollectionModel::Private::onAlbumsPopulated()
     pendingNodes.remove(parentNode);
 
     q->beginInsertRows(indexForNode(parentNode), 0, nodes.count() - 1);
-    Q_FOREACH (Node *node, nodes) {
+    for (Node *node : nodes) {
         parentNode->addChild(node);
         albums.insert(node->internalId, node);
     }
@@ -238,7 +238,7 @@ void CollectionModel::Private::populateTracks(Node *parentNode)
 
     QFutureWatcher<Node::List> *watcher = new QFutureWatcher<Node::List>();
     watcher->setProperty("ParentNode", QVariant::fromValue(parentNode));
-    QFuture<Node::List> future = QtConcurrent::run<Node::List>(this, &CollectionModel::Private::populateTracksRunnable, parentNode);
+    QFuture<Node::List> future = QtConcurrent::run(&CollectionModel::Private::populateTracksRunnable, this, parentNode);
     watcher->setFuture(future);
     connect(watcher, &QFutureWatcher<Node::List>::finished,
             this, &CollectionModel::Private::onTracksPopulated);
@@ -283,7 +283,7 @@ void CollectionModel::Private::onTracksPopulated()
     pendingNodes.remove(parentNode);
 
     q->beginInsertRows(indexForNode(parentNode), 0, nodes.count() - 1);
-    Q_FOREACH (Node *node, nodes) {
+    for (Node *node : nodes) {
         Node *album = albums.value(node->parentId);
         if (!album) {
             qDebug() << "Failed to find album" << node->parentId << "for track"
@@ -392,7 +392,7 @@ QVariant CollectionModel::data(const QModelIndex &index, int role) const
 Qt::ItemFlags CollectionModel::flags(const QModelIndex &index) const
 {
     if (!index.isValid()) {
-        return 0;
+        return Qt::ItemFlags();
     }
 
     return Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled;

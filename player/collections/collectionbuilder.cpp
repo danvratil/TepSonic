@@ -78,7 +78,8 @@ void CollectionBuilder::run()
         }
     }
 
-    QSqlQuery(QLatin1String("BEGIN TRANSACTION;"), dbManager->sqlDb());
+    QSqlDatabase db = dbManager->sqlDb();
+    db.transaction();
 
     QHash<QString, int> atirts;
     do {
@@ -99,7 +100,7 @@ void CollectionBuilder::run()
 
                 // If the file is in database but has another mtime then update it
                 if ((dbFiles.contains(fileInfo.filePath())) &&
-                        (dbFiles[fileInfo.filePath()] != fileInfo.lastModified().toTime_t())) {
+                        (dbFiles[fileInfo.filePath()] != fileInfo.lastModified().toSecsSinceEpoch())) {
                     updateTrack(fileInfo.absoluteFilePath());
                     dbFiles.remove(fileInfo.filePath());
                     collectionsChanged = true;
@@ -108,7 +109,7 @@ void CollectionBuilder::run()
                 // If the file is in database and was not changed then do nothing and just
                 // proclaim it processed
                 if ((dbFiles.contains(fileInfo.filePath())) &&
-                        (dbFiles[fileInfo.filePath()] == fileInfo.lastModified().toTime_t())) {
+                        (dbFiles[fileInfo.filePath()] == fileInfo.lastModified().toSecsSinceEpoch())) {
                     dbFiles.remove(fileInfo.filePath());
                 }
 
@@ -130,7 +131,7 @@ void CollectionBuilder::run()
     cleanUpDatabase();
 
     // Now write all data to the disk
-    QSqlQuery(QLatin1String("COMMIT TRANSACTION;"), dbManager->sqlDb());
+    db.commit();
 
     /* If anything has changed in collections, this signal will
         cause CollectionBrowser to be repopulated */
@@ -150,7 +151,7 @@ void CollectionBuilder::insertTrack(const QString &filename)
 {
     const QFileInfo fileInfo(filename);
     const QString fname = fileInfo.filePath();
-    const uint mtime = fileInfo.lastModified().toTime_t();
+    const uint mtime = fileInfo.lastModified().toSecsSinceEpoch();
 
     const TagLib::FileRef f(fname.toLocal8Bit().constData());
     // FileRef::isNull() is not enough sometimes. Let's check the tag() too...
@@ -221,10 +222,10 @@ void CollectionBuilder::insertTrack(const QString &filename)
         query.exec();
         query.next();
         if (query.value(0).toInt() == 0) {
-            QSqlQuery query;
-            query.prepare(QLatin1String("INSERT INTO `genres`(`genre`) VALUES(:genre)"));
-            query.bindValue(QLatin1String(":genre"), genre);
-            query.exec();
+            QSqlQuery insertQuery(DatabaseManager::instance()->sqlDb());
+            insertQuery.prepare(QLatin1String("INSERT INTO `genres`(`genre`) VALUES(:genre)"));
+            insertQuery.bindValue(QLatin1String(":genre"), genre);
+            insertQuery.exec();
         }
     }
 
@@ -237,12 +238,12 @@ void CollectionBuilder::insertTrack(const QString &filename)
         query.exec();
         query.next();
         if (!query.isValid()) {
-            QSqlQuery query;
-            query.prepare(QLatin1String("INSERT INTO `interprets`(`interpret`,`albumsCnt`,`totalLength`) "
+            QSqlQuery insertQuery(DatabaseManager::instance()->sqlDb());
+            insertQuery.prepare(QLatin1String("INSERT INTO `interprets`(`interpret`,`albumsCnt`,`totalLength`) "
                                         "VALUES(:interpret, 1, :length)")); 
-            query.bindValue(QLatin1String(":interpret"), interpret);
-            query.bindValue(QLatin1String(":length"), length);
-            query.exec();
+            insertQuery.bindValue(QLatin1String(":interpret"), interpret);
+            insertQuery.bindValue(QLatin1String(":length"), length);
+            insertQuery.exec();
         } else {
             QString albumsCntQuery;
             if (albumInserted) {
@@ -333,23 +334,25 @@ void CollectionBuilder::removeTrack(const QString &filename)
 
 void CollectionBuilder::cleanUpDatabase()
 {
+    QSqlDatabase db = DatabaseManager::instance()->sqlDb();
+
     {
-        QSqlQuery query(QLatin1String("DELETE FROM `albums` WHERE `id` NOT IN (SELECT `album` FROM `tracks` GROUP BY `album`);"),
-                        DatabaseManager::instance()->sqlDb());
+        QSqlQuery query(db);
+        query.exec(QLatin1String("DELETE FROM `albums` WHERE `id` NOT IN (SELECT `album` FROM `tracks` GROUP BY `album`);"));
     }
 
     {
-        QSqlQuery query(QLatin1String("DELETE FROM `genres` WHERE `id` NOT IN (SELECT `genre` FROM `tracks` GROUP BY `genre`);"),
-                        DatabaseManager::instance()->sqlDb());
+        QSqlQuery query(db);
+        query.exec(QLatin1String("DELETE FROM `genres` WHERE `id` NOT IN (SELECT `genre` FROM `tracks` GROUP BY `genre`);"));
     }
 
     {
-        QSqlQuery query(QLatin1String("DELETE FROM `interprets` WHERE `id` NOT IN (SELECT `interpret` FROM `tracks` GROUP BY `interpret`);"),
-                        DatabaseManager::instance()->sqlDb());
+        QSqlQuery query(db);
+        query.exec(QLatin1String("DELETE FROM `interprets` WHERE `id` NOT IN (SELECT `interpret` FROM `tracks` GROUP BY `interpret`);"));
     }
 
     {
-        QSqlQuery query(QLatin1String("DELETE FROM `years` WHERE `id` NOT IN (SELECT `year` FROM `tracks` GROUP BY `year`);"),
-                        DatabaseManager::instance()->sqlDb());
+        QSqlQuery query(db);
+        query.exec(QLatin1String("DELETE FROM `years` WHERE `id` NOT IN (SELECT `year` FROM `tracks` GROUP BY `year`);"));
     }
 }

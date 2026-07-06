@@ -42,20 +42,19 @@ set_target_properties(tepsonic_core
     SOVERSION ${TEPSONIC_VERSION_MAJOR}
 )
 
+target_include_directories(tepsonic_core PRIVATE ${TAGLIB_INCLUDES})
+
 target_link_libraries(tepsonic_core
-                      Qt5::Core
-                      Qt5::Gui
-                      Qt5::Sql
-                      Qt5::Widgets
-                      Qt5::Concurrent
-                      ${PHONON_LIBRARIES}
+                      Qt6::Core
+                      Qt6::Gui
+                      Qt6::Sql
+                      Qt6::Widgets
+                      Qt6::Concurrent
+                      Phonon::phonon4qt6
                       ${TAGLIB_LIBRARIES}
 )
 
 generate_export_header(tepsonic_core EXPORT_FILE_NAME ${CMAKE_CURRENT_BINARY_DIR}/tepsonic-core-export.h)
-
-#set(core_TSS cs)
-#tepsonic_add_translations(tepsonic_core ${core_TSS})
 
 install(TARGETS tepsonic_core
         EXPORT TepSonicLibraryTargets
@@ -70,7 +69,6 @@ configure_file(${CMAKE_CURRENT_SOURCE_DIR}/TepSonicConfig.cmake.in
                ${CMAKE_CURRENT_BINARY_DIR}/TepSonicConfig.cmake @ONLY
 )
 
-# this file is used by to check if the installed version can be used.
 macro_write_basic_cmake_version_file(${CMAKE_CURRENT_BINARY_DIR}/TepSonicConfigVersion.cmake
                                      ${TEPSONIC_VERSION_MAJOR} ${TEPSONIC_VERSION_MINOR} ${TEPSONIC_VERSION_PATCH}
 )
@@ -80,7 +78,6 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/TepSonicConfig.cmake
         DESTINATION ${LIB_INSTALL_DIR}/cmake/TepSonic
 )
 
-# Install the file with the exported targets
 install(EXPORT TepSonicLibraryTargets
         DESTINATION ${LIB_INSTALL_DIR}/cmake/TepSonic
         FILE TepSonicCoreTargetsWithPrefix.cmake

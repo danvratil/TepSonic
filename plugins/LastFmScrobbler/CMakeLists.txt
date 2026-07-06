@@ -1,6 +1,4 @@
-# Make sure all Qt parts will be available
-find_package(Qt5Xml REQUIRED)
-find_package(Qt5Network REQUIRED)
+find_package(Qt6 REQUIRED COMPONENTS Xml Network)
 
 add_definitions(-DQT_PLUGIN -DQT_SHARED)
 
@@ -9,9 +7,6 @@ include_directories(
     ${CMAKE_BINARY_DIR}/core
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_BINARY_DIR}
-    ${Qt5Widgets_INCLUDE_DIRS}
-    ${Qt5Network_INCLUDE_DIRS}
-    ${Qt5Xml_INCLUDE_DIRS}
 )
 
 set(lastfmscrobbler_SRCS
@@ -21,32 +16,30 @@ set(lastfmscrobbler_SRCS
     src/cache.cpp
     src/scrobbler.cpp
     src/track.cpp
-)
-
-set(lastfmscrobbler_QUIS
     ui/lastfmscrobblerconfig.ui
 )
 
-qt5_wrap_ui(lastfmscrobbler_QUIS_HDRS ${lastfmscrobbler_QUIS})
-
-
 tepsonic_add_plugin(tepsonic_lastfmscrobbler
                     ${lastfmscrobbler_SRCS}
-                    ${lastfmscrobbler_QUIS_HDRS}
                     ${lastfmscrobbler_QMOC_SRCS}
+)
+
+set_target_properties(tepsonic_lastfmscrobbler PROPERTIES
+    AUTOUIC ON
+    AUTOUIC_SEARCH_PATHS "${CMAKE_CURRENT_SOURCE_DIR}/ui"
 )
 
 target_link_libraries(tepsonic_lastfmscrobbler
                       tepsonic_core
-                      Qt5::Core
-                      Qt5::Gui
-                      Qt5::Network
-                      Qt5::Xml
+                      Qt6::Core
+                      Qt6::Gui
+                      Qt6::Network
+                      Qt6::Xml
 )
 
 set(lastfmscrobbler_TSS cs)
 tepsonic_add_translations(tepsonic_lastfmscrobbler ${lastfmscrobbler_TSS})
 
 install(TARGETS tepsonic_lastfmscrobbler
-        DESTINATION ${LIB_INSTALL_DIR}/qt5/plugins/tepsonic/
+        DESTINATION ${LIB_INSTALL_DIR}/qt6/plugins/tepsonic/
 )

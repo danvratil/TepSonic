@@ -26,7 +26,9 @@
 #include "databasemanager.h"
 
 #include <QDebug>
+#include <QRandomGenerator>
 #include <QTime>
+#include <algorithm>
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QtConcurrentRun>
@@ -82,7 +84,7 @@ void Playlist::Private::loadMetaDataRunnable(const QVector<QPersistentModelIndex
         return;
     }
 
-    Q_FOREACH (const QPersistentModelIndex &index, indexes) {
+    for (const QPersistentModelIndex &index : indexes) {
         if (!index.isValid()) {
             return;
         }
@@ -266,7 +268,7 @@ void Playlist::savePlaylist(const QString &file)
     d->itemsLock->lockForRead();
     const MetaData::List list = d->items;
     d->itemsLock->unlock();
-    Q_FOREACH (const MetaData &metaData, list) {
+    for (const MetaData &metaData : list) {
         playlist << metaData.fileName();
     }
 
@@ -304,7 +306,7 @@ void Playlist::insert(const QStringList &files, int row)
     endInsertRows();
 
     // QtConcurrent::map crashes, see QTBUG-35280 - we use run() instead
-    QtConcurrent::run(d, &Playlist::Private::loadMetaDataRunnable, indexesToProcess);
+    (void)QtConcurrent::run(&Playlist::Private::loadMetaDataRunnable, d, indexesToProcess);
 }
 
 void Playlist::insert(const MetaData::List &metaData, int row)
@@ -378,7 +380,7 @@ void Playlist::shuffle()
 {
     beginResetModel();
     d->itemsLock->lockForWrite();
-    std::random_shuffle(d->items.begin(), d->items.end());
+    std::shuffle(d->items.begin(), d->items.end(), *QRandomGenerator::global());
     d->itemsLock->unlock();
     endResetModel();
 }

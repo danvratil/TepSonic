@@ -72,7 +72,7 @@ void CollectionsPage::addPath()
 
 void CollectionsPage::removePath()
 {
-    Q_FOREACH (QListWidgetItem * item, m_ui->collectionsPathsList->selectedItems()) {
+    for (QListWidgetItem *item : m_ui->collectionsPathsList->selectedItems()) {
         delete m_ui->collectionsPathsList->takeItem(m_ui->collectionsPathsList->row(item));
     }
     m_collectionsSourceChanged = true;

@@ -112,7 +112,7 @@ QString Settings::dataDir()
 {
     static QString s_dataDir;
     if (s_dataDir.isEmpty()) {
-        s_dataDir = fullStandardPath(QStandardPaths::DataLocation);
+        s_dataDir = fullStandardPath(QStandardPaths::AppDataLocation);
     }
     return s_dataDir;
 }
@@ -167,15 +167,15 @@ DECLAREOPTION(QVariantMap, playerEffects, setPlayerEffects,
               "Player", "Effects", QVariantMap())
 
 DECLAREOPTION(QString, shortcutNextTrack, setShortcutNextTrack,
-              "Shortcuts", "NextTrack", QLatin1String("Meta+N"))
+              "Shortcuts", "NextTrack", QLatin1String("Ctrl+N"))
 DECLAREOPTION(QString, shortcutPreviousTrack, setShortcutPreviousTrack,
-              "Shortcuts", "PreviousTrack", QLatin1String("Meta+B"))
+              "Shortcuts", "PreviousTrack", QLatin1String("Ctrl+B"))
 DECLAREOPTION(QString, shortcutPlayPause, setShortcutPlayPause,
-              "Shortcuts", "PlayPause", QLatin1String("Meta+P"))
+              "Shortcuts", "PlayPause", QLatin1String("Ctrl+P"))
 DECLAREOPTION(QString, shortcutStop, setShortcutStop,
-              "Shortcuts", "Stop", QLatin1String("Meta+S"))
+              "Shortcuts", "Stop", QLatin1String("Ctrl+S"))
 DECLAREOPTION(QString, shortcutToggleWindow, setShortcutToggleWindow,
-              "Shortcuts", "ToggleWindow", QLatin1String("Meta+H"))
+              "Shortcuts", "ToggleWindow", QLatin1String("Ctrl+H"))
 
 DECLAREOPTION(QByteArray, windowGeometry, setWindowGeometry,
               "Window", "Geometry", QByteArray())

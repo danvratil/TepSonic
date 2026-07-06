@@ -70,7 +70,7 @@ void M3U::writeToFile(const QStringList &playlist, const QString &filePath)
     }
 
     file.write(M3UHEADER "\n");
-    Q_FOREACH (const QString &f, playlist) {
+    for (const QString &f : playlist) {
         file.write(f.toUtf8() + '\n');
     }
 

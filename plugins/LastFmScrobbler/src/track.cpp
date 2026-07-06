@@ -57,7 +57,7 @@ uint Track::playbackStart() const
 
 void Track::scrobble()
 {
-    m_playbackLength  += QDateTime::currentDateTime().toTime_t() - m_unpauseTime;
+    m_playbackLength  += QDateTime::currentDateTime().toSecsSinceEpoch() - m_unpauseTime;
 
     // The track must be played for at least half of it's duration or at least 4 minutes, whatever
     // occurs first and must be longer then 30 seconds to be scrobbled
@@ -157,9 +157,9 @@ void Track::love()
 void Track::pause(bool pause)
 {
     if (pause) {
-        m_playbackLength += QDateTime::currentDateTime().toTime_t() - m_unpauseTime;
+        m_playbackLength += QDateTime::currentDateTime().toSecsSinceEpoch() - m_unpauseTime;
     } else {
-        m_unpauseTime = QDateTime::currentDateTime().toTime_t();
+        m_unpauseTime = QDateTime::currentDateTime().toSecsSinceEpoch();
     }
 }
 

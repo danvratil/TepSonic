@@ -87,16 +87,16 @@ MetaData::Private::Private(const QSqlQuery &query):
     }
 
     const QSqlRecord record = query.record();
-    filename = record.value(QLatin1Literal("filename")).toString();
-    artist = record.value(QLatin1Literal("artist")).toString();
-    title = record.value(QLatin1Literal("trackname")).toString();
-    album = record.value(QLatin1Literal("album")).toString();
-    genre = record.value(QLatin1Literal("genre")).toString();
-    length = record.value(QLatin1Literal("length")).toLongLong();
+    filename = record.value(QLatin1String("filename")).toString();
+    artist = record.value(QLatin1String("artist")).toString();
+    title = record.value(QLatin1String("trackname")).toString();
+    album = record.value(QLatin1String("album")).toString();
+    genre = record.value(QLatin1String("genre")).toString();
+    length = record.value(QLatin1String("length")).toLongLong();
     formattedLength = Utils::formatMilliseconds(length);
-    trackNumber = record.value(QLatin1Literal("track")).toInt();
-    year = record.value(QLatin1Literal("year")).toUInt();
-    bitrate = record.value(QLatin1Literal("bitrate")).toInt();
+    trackNumber = record.value(QLatin1String("track")).toInt();
+    year = record.value(QLatin1String("year")).toUInt();
+    bitrate = record.value(QLatin1String("bitrate")).toInt();
 }
 
 MetaData::Private::Private(const TagLib::FileRef &file):

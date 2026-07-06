@@ -42,7 +42,7 @@ PlayerPage::PlayerPage(QWidget *parent):
     m_devicesModel = new QStandardItemModel();
 
     QList<Phonon::AudioOutputDevice> devices = Phonon::BackendCapabilities::availableAudioOutputDevices();
-    for (int i = 0; i < devices.length(); i++) {
+    for (int i = 0; i < devices.size(); i++) {
         QStandardItem *item = new QStandardItem(devices.at(i).name());
         item->setData(QVariant(devices.at(i).index()), Qt::UserRole);
         m_devicesModel->appendRow(item);
@@ -97,7 +97,7 @@ bool PlayerPage::outputDeviceChanged() const
 
 void PlayerPage::setEffectDescription(const QModelIndex &effect)
 {
-    Phonon::Effect *peffect = (Phonon::Effect *)effect.data(Qt::UserRole + 1).toLongLong();
+    auto *peffect = reinterpret_cast<Phonon::Effect *>(effect.data(Qt::UserRole + 1).value<quintptr>());
     const Phonon::EffectDescription description = peffect->description();
     m_ui->effectDescription->setText(description.description());
 }
@@ -107,10 +107,10 @@ void PlayerPage::showEffectSettings(const QModelIndex &effect)
     int index = effect.data(Qt::UserRole).toInt();
 
     const QList<Phonon::EffectDescription> effects = Phonon::BackendCapabilities::availableAudioEffects();
-    for (int i = 0; i < effects.length(); i++) {
+    for (int i = 0; i < effects.size(); i++) {
         if (effects.at(i).index() == index) {
             // Dialog deletes itself automatically when closed
-            PlayerEffectDialog *playerEffectDialog = new PlayerEffectDialog((Phonon::Effect *)(effect.data(Qt::UserRole + 1).toLongLong()));
+            auto *playerEffectDialog = new PlayerEffectDialog(reinterpret_cast<Phonon::Effect *>(effect.data(Qt::UserRole + 1).value<quintptr>()));
             playerEffectDialog->open();
         }
     }

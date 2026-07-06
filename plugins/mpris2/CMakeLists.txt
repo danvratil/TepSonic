@@ -1,10 +1,9 @@
-find_package(Qt5DBus REQUIRED)
+find_package(Qt6 REQUIRED COMPONENTS DBus)
 
 include_directories(
     ${CMAKE_SOURCE_DIR}/core
     ${CMAKE_BINARY_DIR}/core
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${Qt5DBus_INCLUDE_DIRS}
 )
 
 add_definitions(-DQT_PLUGIN -DQT_SHARED)
@@ -30,10 +29,10 @@ tepsonic_add_plugin(tepsonic_mpris2plugin
 
 target_link_libraries(tepsonic_mpris2plugin
                       tepsonic_core
-                      Qt5::Core
-                      Qt5::DBus
+                      Qt6::Core
+                      Qt6::DBus
 )
 
 install(TARGETS tepsonic_mpris2plugin
-        DESTINATION ${LIB_INSTALL_DIR}/qt5/plugins/tepsonic/
+        DESTINATION ${LIB_INSTALL_DIR}/qt6/plugins/tepsonic/
 )

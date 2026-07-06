@@ -23,7 +23,6 @@
 #include <QObject>
 #include <QLocale>
 #include <QLibraryInfo>
-#include <QTextCodec>
 #include <QTranslator>
 #include <QString>
 #include <QDebug>
@@ -50,7 +49,7 @@ int main(int argc, char *argv[])
     // Qt translations
     QTranslator qtTranslator;
     qtTranslator.load(QLatin1String("qt_") + locale,
-                      QLibraryInfo::location(QLibraryInfo::TranslationsPath));
+                      QLibraryInfo::path(QLibraryInfo::TranslationsPath));
     tepsonic.installTranslator(&qtTranslator);
 
     // App translations

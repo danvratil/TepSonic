@@ -28,6 +28,7 @@
 #include <QStringList>
 #include <QStack>
 #include <QAction>
+#include <QRandomGenerator>
 #include <phonon/mediaobject.h>
 #include <phonon/path.h>
 #include <phonon/audiooutput.h>
@@ -271,7 +272,7 @@ void Player::next()
             d->previousRandomTracks.push(d->currentTrack);
         }
         do {
-          index  = qrand() % rowCount;
+          index  = QRandomGenerator::global()->bounded(rowCount);
         } while (index == d->currentTrack);
     } else {
         index = d->currentTrack;
@@ -301,7 +302,7 @@ void Player::previous()
             index = d->previousRandomTracks.pop();
         } else {
             do {
-                index = qrand() % d->playlist->rowCount();
+                index = QRandomGenerator::global()->bounded(d->playlist->rowCount());
             } while (index == d->currentTrack);
         }
     } else {
@@ -361,7 +362,7 @@ void Player::setDefaultOutputDevice()
     const int index = settings.value(QLatin1String("Preferences/OutputDevice")).toInt();
 
     const QList<Phonon::AudioOutputDevice> devices = Phonon::BackendCapabilities::availableAudioOutputDevices();
-    for (int i = 0; i < devices.length(); i++) {
+    for (int i = 0; i < devices.size(); i++) {
         if (devices.at(i).index() == index) {
             qDebug() << "Changing output audio device to" << devices.at(i).name();
             d->audioOutput->setOutputDevice(devices.at(i));
