@@ -115,7 +115,7 @@ MetaData::Private::Private(const TagLib::FileRef &file):
     title = QString::fromLatin1(file.tag()->title().toCString(true));
     album = QString::fromLatin1(file.tag()->album().toCString(true));
     genre = QString::fromLatin1(file.tag()->genre().toCString(true));
-    length = file.audioProperties()->length() * 1000;
+    length = file.audioProperties()->lengthInMilliseconds();
     formattedLength = Utils::formatMilliseconds(length);
     trackNumber = file.tag()->track();
     year = file.tag()->year();

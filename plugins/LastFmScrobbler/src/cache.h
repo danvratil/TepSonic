@@ -39,8 +39,9 @@ class Cache : public QObject
     Cache(LastFm::Scrobbler *scrobbler);
     ~Cache();
 
-  public Q_SLOTS:
     void add(LastFm::Track *track);
+
+  public Q_SLOTS:
     void submit();
 
   private Q_SLOTS:

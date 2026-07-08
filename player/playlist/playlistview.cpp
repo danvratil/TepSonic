@@ -216,7 +216,7 @@ void PlaylistView::dropEvent(QDropEvent *event)
         }
 
         //row where the items were dropped
-        int row = indexAt(event->pos()).row();
+        int row = indexAt(event->position().toPoint()).row();
         if (row == -1) {
             row = model()->rowCount();
         }
@@ -237,7 +237,7 @@ void PlaylistView::dropEvent(QDropEvent *event)
         }
 
         // Some math about where to insert the item
-        int row = indexAt(event->pos()).row();
+        int row = indexAt(event->position().toPoint()).row();
         if (row == -1) {
             row = model->rowCount();
         }

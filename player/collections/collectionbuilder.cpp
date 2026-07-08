@@ -167,7 +167,7 @@ void CollectionBuilder::insertTrack(const QString &filename)
     QString title = QString::fromLatin1(f.tag()->title().toCString(true));
     uint year = f.tag()->year();
     QString genre = QString::fromLatin1(f.tag()->genre().toCString(true));
-    uint length = f.audioProperties()->length();
+    uint length = f.audioProperties()->lengthInSeconds();
     int bitrate = f.audioProperties()->bitrate();
 
     if (interpret.isEmpty()) {
@@ -182,7 +182,7 @@ void CollectionBuilder::insertTrack(const QString &filename)
 
     bool albumInserted = false;
 
-    QSqlField data(QLatin1String("col"), QVariant::String);
+    QSqlField data(QLatin1String("col"), QMetaType(QMetaType::QString));
     {
         data.setValue(album);
         album = DatabaseManager::instance()->sqlDb().driver()->formatValue(data, false);
@@ -323,7 +323,7 @@ void CollectionBuilder::removeTrack(const QString &filename)
     const QFileInfo fileInfo(filename);
     QString fname = fileInfo.filePath();
 
-    QSqlField data(QLatin1String("col"), QVariant::String);
+    QSqlField data(QLatin1String("col"), QMetaType(QMetaType::QString));
     data.setValue(fname);
     fname = DatabaseManager::instance()->sqlDb().driver()->formatValue(data, false);
     QSqlQuery query(DatabaseManager::instance()->sqlDb());

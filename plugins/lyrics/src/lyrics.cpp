@@ -53,8 +53,9 @@ LyricsPlugin::LyricsPlugin()
             + QDir::separator() +  QLatin1String("locale")
             + QDir::separator() + QLatin1String("lyricsplugin");
 
-    m_translator->load(QLatin1String("tepsonic_lyricsplugin_") + locale, localeDir);
-    qApp->installTranslator(m_translator);
+    if (m_translator->load(QLatin1String("tepsonic_lyricsplugin_") + locale, localeDir)) {
+        qApp->installTranslator(m_translator);
+    }
 
     connect(Player::instance(), &Player::trackChanged,
             this, &LyricsPlugin::trackChanged);

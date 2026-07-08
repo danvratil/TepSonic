@@ -352,11 +352,10 @@ void MainWindow::aboutTepSonic()
 
 void MainWindow::showSupportedFormats()
 {
-    QMessageBox msBox(tr("Supported formats"),
+    QMessageBox msBox(QMessageBox::Information,
+                      tr("Supported formats"),
                       tr("On this computer TepSonic can play following audio files:") + QLatin1String("\n\n") + SupportedFormats::extensionsList().join(QLatin1String(", ")),
-                      QMessageBox::Information,
-                      QMessageBox::Ok,
-                      0, 0);
+                      QMessageBox::Ok);
     msBox.exec();
 }
 

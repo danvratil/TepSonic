@@ -99,7 +99,7 @@ void Playlist::Private::loadMetaDataRunnable(const QVector<QPersistentModelIndex
         /* Don't try to connect when connection was not available previously - attempts to connect are
         just slowing everything down */
         if (DatabaseManager::instance()->connectionAvailable()) {
-            QSqlField data(QLatin1String("col"), QVariant::String);
+            QSqlField data(QLatin1String("col"), QMetaType(QMetaType::QString));
             data.setValue(fileName);
             QString fname = DatabaseManager::instance()->sqlDb().driver()->formatValue(data, false);
             QSqlQuery query(DatabaseManager::instance()->sqlDb());
@@ -147,7 +147,7 @@ void Playlist::Private::loadMetaDataRunnable(const QVector<QPersistentModelIndex
         metaData.setTitle(QString::fromUtf8(f.tag()->title().toCString(true)));
         metaData.setTrackNumber(f.tag()->track());
         metaData.setArtist(QString::fromUtf8(f.tag()->artist().toCString(true)));
-        metaData.setLength(f.audioProperties()->length() * 1000);
+        metaData.setLength(f.audioProperties()->lengthInMilliseconds());
         metaData.setAlbum(QString::fromUtf8(f.tag()->album().toCString(true)));
         metaData.setGenre(QString::fromUtf8(f.tag()->genre().toCString(true)));
         metaData.setYear(f.tag()->year());

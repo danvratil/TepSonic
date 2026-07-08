@@ -52,8 +52,9 @@ LastFmScrobblerPlugin::LastFmScrobblerPlugin():
     // standard unix/windows
     const QString dataDir = QLatin1String(PKGDATADIR);
     const QString localeDir = QLatin1String(PKGDATADIR) + QLatin1String("/tepsonic/locale");
-    m_translator->load(QLatin1String("tepsonic_lastfmscrobbler_") + locale, localeDir);
-    qApp->installTranslator(m_translator);
+    if (m_translator->load(QLatin1String("tepsonic_lastfmscrobbler_") + locale, localeDir)) {
+        qApp->installTranslator(m_translator);
+    }
 
     connect(Player::instance(), SIGNAL(trackChanged()),
             this, SLOT(trackChanged()));

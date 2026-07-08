@@ -48,9 +48,10 @@ int main(int argc, char *argv[])
 
     // Qt translations
     QTranslator qtTranslator;
-    qtTranslator.load(QLatin1String("qt_") + locale,
-                      QLibraryInfo::path(QLibraryInfo::TranslationsPath));
-    tepsonic.installTranslator(&qtTranslator);
+    if (qtTranslator.load(QLatin1String("qt_") + locale,
+                          QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
+        tepsonic.installTranslator(&qtTranslator);
+    }
 
     // App translations
     QTranslator translator;
@@ -64,8 +65,9 @@ int main(int argc, char *argv[])
         localeDir = qApp->applicationDirPath() + QLatin1String("/tepsonic/locale");
     }
 
-    translator.load(QLatin1String("tepsonic_") + locale, localeDir);
-    tepsonic.installTranslator(&translator);
+    if (translator.load(QLatin1String("tepsonic_") + locale, localeDir)) {
+        tepsonic.installTranslator(&translator);
+    }
 
     // Initialize singleton classes
     TepSonic::PluginsManager::instance();
