@@ -118,25 +118,24 @@ void CollectionItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem
         if (m_currentIndexes.removeOne(mappedIndex)) {
             parentModel->redraw();
         }
-        painter->drawText(QPoint(option.rect.left(),
-                                 option.rect.top() + option.fontMetrics.height()),
-                          title);
+        painter->drawText(option.rect, Qt::AlignVCenter | Qt::AlignLeft, title);
     }
 }
 
 QSize CollectionItemDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
-    //QModelIndex mappedIndex = m_proxyModel->mapToSource(index);
-    const QModelIndex mappedIndex = index;
+    // Base size from the styled delegate so single-line rows match the font
+    // (decorationSize is only the icon size and is typically too short for text).
+    QSize size = QStyledItemDelegate::sizeHint(option, index);
 
-    QSize size(option.decorationSize.width(),
-               option.decorationSize.height() + 2);
-    // When the item is selected or opened, it will be higher
-    if (m_currentIndexes.contains(mappedIndex)) {
-        // Get height of the second row, which uses smaller font
+    // Expanded / selected rows show a second subtitle line.
+    if (m_currentIndexes.contains(index)) {
         const QFontMetrics fm(QFont(option.font.family(), 8));
-        // The height of item is height of first row + second row + padding + bottom margin
         size.setHeight(option.fontMetrics.height() + fm.height() + 8);
+    } else {
+        // Ensure a comfortable single-line height even if the style returns a
+        // decoration-only size.
+        size.setHeight(qMax(size.height(), option.fontMetrics.height() + 4));
     }
 
     return size;
