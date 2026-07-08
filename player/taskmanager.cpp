@@ -74,11 +74,15 @@ void TaskManager::rebuildCollections(const QString &folder)
         CollectionBuilder *collectionBuilder = new CollectionBuilder();
         collectionBuilder->rebuildFolder(dirs);
         connect(collectionBuilder, &CollectionBuilder::buildingStarted,
-                [=]() { Q_EMIT taskStarted(tr("Rebuilding collections")); });
-        connect(collectionBuilder,&CollectionBuilder::buildingFinished,
+                this, [this]() { Q_EMIT taskStarted(tr("Rebuilding collections")); });
+        connect(collectionBuilder, &CollectionBuilder::buildingFinished,
                 this, &TaskManager::collectionsRebuilt);
-        connect(collectionBuilder,&CollectionBuilder::buildingFinished,
+        connect(collectionBuilder, &CollectionBuilder::buildingFinished,
                 this, &TaskManager::taskDone);
+        // Builder is not auto-deleted by the pool (it is a QObject); free it on the
+        // main thread after the finished signal has been delivered.
+        connect(collectionBuilder, &CollectionBuilder::buildingFinished,
+                collectionBuilder, &QObject::deleteLater);
 
         m_collectionsThreadPool->start(collectionBuilder);
     }

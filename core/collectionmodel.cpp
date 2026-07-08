@@ -35,6 +35,9 @@ Q_DECLARE_METATYPE(TepSonic::Node*)
 
 using namespace TepSonic;
 
+// Sentinel internalId for the virtual "Various Artists" node.
+static const int VariousArtistsId = 0;
+
 CollectionModel::Private::Private(CollectionModel *parent):
     QObject(),
     root(new Node(0)),
@@ -60,6 +63,9 @@ Node* CollectionModel::Private::getNode(const QModelIndex &index) const
 
 QModelIndex CollectionModel::Private::indexForNode(Node *node) const
 {
+    if (!node || node == root) {
+        return QModelIndex();
+    }
     Node *parent = node->parent;
     return q->createIndex(parent->children.indexOf(node), 0, node);
 }
@@ -76,33 +82,40 @@ void CollectionModel::Private::populateArtists()
 
 Node::List CollectionModel::Private::populateArtistsRunnable()
 {
-    /*
-    QSqlQuery vaQuery("SELECT COUNT(album) AS albumsCnt, SUM(totalLength) AS totalLength "
-                      "FROM view_various_artists",
-                      DatabaseManager::instance()->sqlDb());
-    vaQuery.next();
-    */
-
     Node::List nodes;
+    QSqlDatabase db = DatabaseManager::instance()->connectionForCurrentThread();
 
-    /*
-    ArtistNode *vaNode = new ArtistNode(0);
-    vaNode->internalId = 0;
-    vaNode->albumsCount = vaQuery.value(0).toInt();
-    vaNode->totalDuration = vaQuery.value(1).toInt();
-    vaNode->artistName = tr("Various Artists");
-    nodes << vaNode;
-    */
+    // Virtual "Various Artists" node for multi-artist albums.
+    {
+        QSqlQuery vaQuery(db);
+        if (vaQuery.exec(QLatin1String(
+                "SELECT COUNT(*), COALESCE(SUM(`totalLength`), 0) "
+                "FROM `view_various_artists`")) && vaQuery.next()) {
+            const int albumsCount = vaQuery.value(0).toInt();
+            if (albumsCount > 0) {
+                ArtistNode *vaNode = new ArtistNode(0);
+                vaNode->internalId = VariousArtistsId;
+                vaNode->albumsCount = albumsCount;
+                vaNode->totalDuration = vaQuery.value(1).toInt();
+                vaNode->artistName = tr("Various Artists");
+                nodes << vaNode;
+            }
+        } else if (vaQuery.lastError().isValid()) {
+            qWarning() << "Failed to query various artists:" << vaQuery.lastError().text();
+        }
+    }
 
-    QSqlQuery query(DatabaseManager::instance()->sqlDb());
+    // Artists that have at least one non-VA album. Artists that only appear on
+    // compilation albums are represented solely under "Various Artists".
+    QSqlQuery query(db);
     query.prepare(QLatin1String(
-                    "SELECT id, interpret, albumsCnt, totalLength "
-                    "FROM interprets "
-      /*              "WHERE id NOT IN (SELECT interpret FROM tracks "
-                    "                 WHERE album IN (SELECT album "
-                    "                                 FROM view_various_artists) "
-                    "                 ) "*/
-                    "ORDER BY interpret ASC"));
+        "SELECT `id`, `interpret`, `albumsCnt`, `totalLength` "
+        "FROM `interprets` "
+        "WHERE `id` IN ("
+        "    SELECT DISTINCT `interpret` FROM `tracks`"
+        "    WHERE `album` NOT IN (SELECT `album` FROM `view_various_artists`)"
+        ") "
+        "ORDER BY `interpret` ASC"));
     if (!query.exec()) {
         qWarning() << "Failed to execute artists query:" << query.lastError();
     }
@@ -129,14 +142,22 @@ void CollectionModel::Private::onArtistsPopulated()
     populatedNodes.insert(root);
     pendingNodes.remove(root);
 
-    q->beginInsertRows(QModelIndex(), 0, nodes.count() - 1);
-    for (Node *node : nodes) {
-        root->addChild(node);
-        artists.insert(node->internalId, node);
+    if (!nodes.isEmpty()) {
+        q->beginInsertRows(QModelIndex(), 0, nodes.count() - 1);
+        for (Node *node : nodes) {
+            root->addChild(node);
+            artists.insert(node->internalId, node);
+        }
+        q->endInsertRows();
+    } else {
+        // Notify listeners (e.g. ensurePopulated) that loading finished with no rows.
+        Q_EMIT q->layoutChanged();
     }
-    q->endInsertRows();
 
-    delete fakeNodes.take(root);
+    if (Node *fakeNode = fakeNodes.take(root)) {
+        reverseFakeNodes.remove(fakeNode);
+        delete fakeNode;
+    }
 
     artistsWatcher->deleteLater();
 }
@@ -156,39 +177,46 @@ void CollectionModel::Private::populateAlbums(Node *parentNode)
 Node::List CollectionModel::Private::populateAlbumsRunnable(Node *parentNode)
 {
     Node::List nodes;
-    /*
-    QSqlQuery vaQuery("SELECT view_various_artists.album AS id, "
-                      "       albums.album, "
-                      "       view_various_artists.tracksCnt, "
-                      "       view_various_artists.totalLength "
-                      "FROM view_various_artists "
-                      "LEFT JOIN albums ON view_various_artists.album = albums.id "
-                      "ORDER BY albums.album ASC",
-                      DatabaseManager::instance()->sqlDb());
+    QSqlDatabase db = DatabaseManager::instance()->connectionForCurrentThread();
 
-    while (vaQuery.next()) {
-        AlbumNode *albumNode = new AlbumNode(0);
-        albumNode->internalId = vaQuery.value(0).toInt();
-        albumNode->parentId = 0;
-        albumNode->albumName = vaQuery.value(1).toString();
-        albumNode->tracksCount = vaQuery.value(2).toInt();
-        albumNode->tracksCount = vaQuery.value(3).toInt();
-        nodes << albumNode;
+    if (parentNode->internalId == VariousArtistsId) {
+        QSqlQuery vaQuery(db);
+        if (!vaQuery.exec(QLatin1String(
+                "SELECT `view_various_artists`.`album` AS `id`,"
+                "       `albums`.`album`,"
+                "       `view_various_artists`.`tracksCnt`,"
+                "       `view_various_artists`.`totalLength` "
+                "FROM `view_various_artists` "
+                "LEFT JOIN `albums` ON `view_various_artists`.`album` = `albums`.`id` "
+                "ORDER BY `albums`.`album` ASC"))) {
+            qWarning() << "Failed to execute VA albums query:" << vaQuery.lastError().text();
+            return nodes;
+        }
+
+        while (vaQuery.next()) {
+            AlbumNode *albumNode = new AlbumNode(0);
+            albumNode->internalId = vaQuery.value(0).toInt();
+            albumNode->parentId = VariousArtistsId;
+            albumNode->albumName = vaQuery.value(1).toString();
+            albumNode->tracksCount = vaQuery.value(2).toInt();
+            albumNode->totalDuration = vaQuery.value(3).toInt();
+            nodes << albumNode;
+        }
+        return nodes;
     }
-    */
 
-    QSqlQuery query(DatabaseManager::instance()->sqlDb());
+    QSqlQuery query(db);
     query.prepare(QLatin1String(
-                  "SELECT DISTINCT albums.id, "
-                  "       tracks.interpret, "
-                  "       albums.album, "
-                  "       albums.tracksCnt, "
-                  "       albums.totalLength "
-                  "FROM tracks "
-                  "LEFT JOIN albums ON (tracks.album = albums.id) "
-                  //"WHERE albums.id NOT IN (SELECT album FROM view_various_artists) AND tracks.interpret = :interpretId "
-                  "WHERE tracks.interpret = :interpretId "
-                  "ORDER BY albums.album ASC"));
+        "SELECT DISTINCT `albums`.`id`,"
+        "       `tracks`.`interpret`,"
+        "       `albums`.`album`,"
+        "       `albums`.`tracksCnt`,"
+        "       `albums`.`totalLength` "
+        "FROM `tracks` "
+        "LEFT JOIN `albums` ON (`tracks`.`album` = `albums`.`id`) "
+        "WHERE `tracks`.`interpret` = :interpretId "
+        "  AND `albums`.`id` NOT IN (SELECT `album` FROM `view_various_artists`) "
+        "ORDER BY `albums`.`album` ASC"));
     query.bindValue(QLatin1String(":interpretId"), parentNode->internalId);
     if (!query.exec())  {
         qWarning() << "Failed to execute albums query:" << query.lastError().text();
@@ -203,7 +231,6 @@ Node::List CollectionModel::Private::populateAlbumsRunnable(Node *parentNode)
         albumNode->totalDuration = query.value(4).toInt();
         nodes << albumNode;
     }
-    query.finish();
 
     return nodes;
 }
@@ -218,16 +245,21 @@ void CollectionModel::Private::onAlbumsPopulated()
     populatedNodes.insert(parentNode);
     pendingNodes.remove(parentNode);
 
-    q->beginInsertRows(indexForNode(parentNode), 0, nodes.count() - 1);
-    for (Node *node : nodes) {
-        parentNode->addChild(node);
-        albums.insert(node->internalId, node);
+    if (!nodes.isEmpty()) {
+        q->beginInsertRows(indexForNode(parentNode), 0, nodes.count() - 1);
+        for (Node *node : nodes) {
+            parentNode->addChild(node);
+            albums.insert(node->internalId, node);
+        }
+        q->endInsertRows();
+    } else {
+        Q_EMIT q->layoutChanged();
     }
-    q->endInsertRows();
 
-    Node *fakeNode = fakeNodes.value(parentNode);
-    reverseFakeNodes.remove(fakeNode);
-    delete fakeNode;
+    if (Node *fakeNode = fakeNodes.take(parentNode)) {
+        reverseFakeNodes.remove(fakeNode);
+        delete fakeNode;
+    }
 
     albumsWatcher->deleteLater();
 }
@@ -247,13 +279,14 @@ void CollectionModel::Private::populateTracks(Node *parentNode)
 Node::List CollectionModel::Private::populateTracksRunnable(Node *parentNode)
 {
     Node::List nodes;
+    QSqlDatabase db = DatabaseManager::instance()->connectionForCurrentThread();
 
-    QSqlQuery query(DatabaseManager::instance()->sqlDb());
+    QSqlQuery query(db);
     query.prepare(QLatin1String(
-                  "SELECT id, albumID, trackname, filename, genre, length "
-                  "FROM view_tracks "
-                  "WHERE albumId = :albumId "
-                  "ORDER BY track ASC"));
+        "SELECT `id`, `albumID`, `trackname`, `filename`, `genre`, `length` "
+        "FROM `view_tracks` "
+        "WHERE `albumId` = :albumId "
+        "ORDER BY `track` ASC"));
     query.bindValue(QLatin1String(":albumId"), parentNode->internalId);
     if (!query.exec()) {
         qWarning() << "Failed to execute tracks query:" << query.lastError().text();
@@ -282,22 +315,20 @@ void CollectionModel::Private::onTracksPopulated()
     populatedNodes.insert(parentNode);
     pendingNodes.remove(parentNode);
 
-    q->beginInsertRows(indexForNode(parentNode), 0, nodes.count() - 1);
-    for (Node *node : nodes) {
-        Node *album = albums.value(node->parentId);
-        if (!album) {
-            qDebug() << "Failed to find album" << node->parentId << "for track"
-                     << node->internalId << "(" << static_cast<TrackNode*>(node)->trackTitle << ")";
-            //Q_ASSERT(album);
-            continue;
+    if (!nodes.isEmpty()) {
+        q->beginInsertRows(indexForNode(parentNode), 0, nodes.count() - 1);
+        for (Node *node : nodes) {
+            parentNode->addChild(node);
         }
-        album->addChild(node);
+        q->endInsertRows();
+    } else {
+        Q_EMIT q->layoutChanged();
     }
-    q->endInsertRows();
 
-    Node *fakeNode = fakeNodes.value(parentNode);
-    reverseFakeNodes.remove(fakeNode);
-    delete fakeNode;
+    if (Node *fakeNode = fakeNodes.take(parentNode)) {
+        reverseFakeNodes.remove(fakeNode);
+        delete fakeNode;
+    }
 
     tracksWatcher->deleteLater();
 }
@@ -307,6 +338,12 @@ CollectionModel::CollectionModel(QObject *parent):
     QAbstractItemModel(parent),
     d(new Private(this))
 {
+    // Kick off root population so the view is filled without needing an expand.
+    QTimer::singleShot(0, this, [this]() {
+        if (canFetchMore(QModelIndex())) {
+            fetchMore(QModelIndex());
+        }
+    });
 }
 
 CollectionModel::~CollectionModel()
@@ -329,15 +366,14 @@ bool CollectionModel::canFetchMore(const QModelIndex &parent) const
     Node *parentNode = d->getNode(parent);
     if (parentNode->nodeType() == TrackNodeType) {
         return false;
-    } else {
-        return !d->populatedNodes.contains(parentNode);
     }
+    return !d->populatedNodes.contains(parentNode) && !d->pendingNodes.contains(parentNode);
 }
 
 void CollectionModel::fetchMore(const QModelIndex &parent)
 {
     Node *parentNode = d->getNode(parent);
-    if (d->pendingNodes.contains(parentNode)) {
+    if (d->pendingNodes.contains(parentNode) || d->populatedNodes.contains(parentNode)) {
         return;
     }
 
@@ -356,23 +392,37 @@ void CollectionModel::fetchMore(const QModelIndex &parent)
     }
 }
 
+bool CollectionModel::hasChildren(const QModelIndex &parent) const
+{
+    Node *parentNode = d->getNode(parent);
+    if (parentNode->nodeType() == TrackNodeType) {
+        return false;
+    }
+    if (d->populatedNodes.contains(parentNode)) {
+        return !parentNode->children.isEmpty();
+    }
+    // Not yet loaded: advertise children so the view shows expanders / fetches.
+    switch (parentNode->nodeType()) {
+        case CollectionModel::RootNodeType:
+            return true;
+        case CollectionModel::ArtistNodeType:
+            return static_cast<ArtistNode*>(parentNode)->albumsCount > 0;
+        case CollectionModel::AlbumNodeType:
+            return static_cast<AlbumNode*>(parentNode)->tracksCount > 0;
+        default:
+            return false;
+    }
+}
+
 int CollectionModel::rowCount(const QModelIndex &parent) const
 {
     Node *parentNode = d->getNode(parent);
     if (d->populatedNodes.contains(parentNode)) {
         return parentNode->children.count();
-    } else {
-        switch (parentNode->nodeType()) {
-            case CollectionModel::ArtistNodeType:
-                return static_cast<ArtistNode*>(parentNode)->albumsCount;
-            case CollectionModel::AlbumNodeType:
-                return static_cast<AlbumNode*>(parentNode)->tracksCount;
-            default:
-                return 0;
-        }
     }
-
-    Q_ASSERT(false);
+    // Not yet loaded: report 0 rows. hasChildren()/canFetchMore() still tell the
+    // view that children exist so expanders work and fetchMore is invoked.
+    return 0;
 }
 
 QVariant CollectionModel::data(const QModelIndex &index, int role) const
@@ -382,11 +432,25 @@ QVariant CollectionModel::data(const QModelIndex &index, int role) const
     }
 
     Node *node = d->getNode(index);
-   if (d->populatedNodes.contains(node->parent)) {
-        return node->data(role);
+    if (node->nodeType() == PendingNodeType) {
+        return QVariant();
     }
 
-    return QVariant();
+    // Prefer DisplayRole for proxy filtering / default views.
+    if (role == Qt::DisplayRole) {
+        switch (node->nodeType()) {
+            case ArtistNodeType:
+                return node->data(ArtistNameRole);
+            case AlbumNodeType:
+                return node->data(AlbumNameRole);
+            case TrackNodeType:
+                return node->data(TrackTitleRole);
+            default:
+                break;
+        }
+    }
+
+    return node->data(role);
 }
 
 Qt::ItemFlags CollectionModel::flags(const QModelIndex &index) const
@@ -400,22 +464,30 @@ Qt::ItemFlags CollectionModel::flags(const QModelIndex &index) const
 
 QModelIndex CollectionModel::index(int row, int column, const QModelIndex &parent) const
 {
+    if (column != 0 || row < 0) {
+        return QModelIndex();
+    }
+
     if (parent.isValid() && parent.column() != 0) {
         return QModelIndex();
     }
 
     Node *parentNode = d->getNode(parent);
     if (d->populatedNodes.contains(parentNode)) {
-        return createIndex(row, column, parentNode->children.at(row));
-    } else {
-        Node *fakeNode = d->fakeNodes.value(parentNode);
-        if (!fakeNode) {
-            fakeNode = new PendingNode(0);
-            d->fakeNodes.insert(parentNode, fakeNode);
-            d->reverseFakeNodes.insert(fakeNode, parentNode);
+        if (row >= parentNode->children.count()) {
+            return QModelIndex();
         }
-        return createIndex(row, column, fakeNode);
+        return createIndex(row, column, parentNode->children.at(row));
     }
+
+    // Placeholder while data is still loading.
+    Node *fakeNode = d->fakeNodes.value(parentNode);
+    if (!fakeNode) {
+        fakeNode = new PendingNode(0);
+        d->fakeNodes.insert(parentNode, fakeNode);
+        d->reverseFakeNodes.insert(fakeNode, parentNode);
+    }
+    return createIndex(row, column, fakeNode);
 }
 
 QModelIndex CollectionModel::parent(const QModelIndex &index) const
@@ -432,13 +504,18 @@ QModelIndex CollectionModel::parent(const QModelIndex &index) const
         parentNode = node->parent;
     }
 
-    if (parentNode == d->root) {
+    if (!parentNode || parentNode == d->root) {
         return QModelIndex();
     }
 
     Node *parent2Node = parentNode->parent;
+    if (!parent2Node) {
+        return QModelIndex();
+    }
     const int row = parent2Node->children.indexOf(parentNode);
-    Q_ASSERT(row >= 0);
+    if (row < 0) {
+        return QModelIndex();
+    }
     return createIndex(row, 0, parentNode);
 }
 
@@ -454,23 +531,83 @@ void CollectionModel::clear()
     d->root = new Node(0);
     d->pendingNodes.clear();
     d->populatedNodes.clear();
+    d->artists.clear();
+    d->albums.clear();
+    qDeleteAll(d->fakeNodes);
+    d->fakeNodes.clear();
+    d->reverseFakeNodes.clear();
     endResetModel();
+
+    // Re-populate after a rebuild / reset.
+    QTimer::singleShot(0, this, [this]() {
+        if (canFetchMore(QModelIndex())) {
+            fetchMore(QModelIndex());
+        }
+    });
 }
 
 QStringList CollectionModel::getItemChildrenTracks(const QModelIndex &parent)
 {
+    return tracksForIndex(parent);
+}
+
+QStringList CollectionModel::tracksForIndex(const QModelIndex &index) const
+{
     QStringList result;
-
-    Node *node = d->getNode(parent);
-
-    for (int i = 0; i < node->children.count(); i++)
-    {
-        if (node->data(NodeTypeRole).toUInt() != TrackNodeType) {
-            result << getItemChildrenTracks(index(i, 0, parent));
-        } else {
-            result << node->data(FilePathRole).toString();
-        }
+    if (!index.isValid()) {
+        return result;
     }
 
+    Node *node = d->getNode(index);
+    if (!node || node->nodeType() == PendingNodeType) {
+        return result;
+    }
+
+    if (node->nodeType() == TrackNodeType) {
+        const QString path = node->data(FilePathRole).toString();
+        if (!path.isEmpty()) {
+            result << path;
+        }
+        return result;
+    }
+
+    QSqlDatabase db = DatabaseManager::instance()->connectionForCurrentThread();
+    QSqlQuery query(db);
+
+    if (node->nodeType() == AlbumNodeType) {
+        query.prepare(QLatin1String(
+            "SELECT `filename` FROM `tracks` "
+            "WHERE `album` = :albumId "
+            "ORDER BY `track` ASC, `trackname` ASC"));
+        query.bindValue(QLatin1String(":albumId"), node->internalId);
+    } else if (node->nodeType() == ArtistNodeType) {
+        if (node->internalId == VariousArtistsId) {
+            query.prepare(QLatin1String(
+                "SELECT `tracks`.`filename` FROM `tracks` "
+                "WHERE `tracks`.`album` IN (SELECT `album` FROM `view_various_artists`) "
+                "ORDER BY `tracks`.`album` ASC, `tracks`.`track` ASC, `tracks`.`trackname` ASC"));
+        } else {
+            query.prepare(QLatin1String(
+                "SELECT `tracks`.`filename` FROM `tracks` "
+                "WHERE `tracks`.`interpret` = :interpretId "
+                "  AND `tracks`.`album` NOT IN (SELECT `album` FROM `view_various_artists`) "
+                "ORDER BY `tracks`.`album` ASC, `tracks`.`track` ASC, `tracks`.`trackname` ASC"));
+            query.bindValue(QLatin1String(":interpretId"), node->internalId);
+        }
+    } else {
+        return result;
+    }
+
+    if (!query.exec()) {
+        qWarning() << "tracksForIndex query failed:" << query.lastError().text();
+        return result;
+    }
+
+    while (query.next()) {
+        const QString path = query.value(0).toString();
+        if (!path.isEmpty()) {
+            result << path;
+        }
+    }
     return result;
 }

@@ -74,13 +74,21 @@ class TEPSONIC_CORE_EXPORT CollectionModel : public QAbstractItemModel
 
     int rowCount(const QModelIndex &parent = QModelIndex()) const;
     int columnCount(const QModelIndex &parent = QModelIndex()) const;
+    bool hasChildren(const QModelIndex &parent = QModelIndex()) const override;
 
     Qt::ItemFlags flags(const QModelIndex &index) const;
 
     QStringList getItemChildrenTracks(const QModelIndex &parent);
 
-    bool canFetchMore(const QModelIndex &parent) const;
-    void fetchMore(const QModelIndex &parent);
+    /**
+     * Synchronously resolve all track file paths under the given node by
+     * querying the collection database. Safe to call from the GUI thread for
+     * drag-and-drop and double-click handling without waiting for lazy loads.
+     */
+    QStringList tracksForIndex(const QModelIndex &index) const;
+
+    bool canFetchMore(const QModelIndex &parent) const override;
+    void fetchMore(const QModelIndex &parent) override;
 
   public Q_SLOTS:
     void clear();

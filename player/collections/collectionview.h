@@ -21,6 +21,7 @@
 #define COLLECTIONVIEW_H
 
 #include <QTreeView>
+#include <QStringList>
 
 class CollectionView : public QTreeView
 {
@@ -33,12 +34,12 @@ class CollectionView : public QTreeView
     void disableCollections();
     void enableCollections();
 
-  protected:
-    void startDrag(Qt::DropActions dropActions);
-    void keyPressEvent(QKeyEvent *event);
+    //! Recursively collect file paths under the given node (artist/album/track).
+    QStringList collectTracks(const QModelIndex &index) const;
 
-  private:
-    void loadAlbum(const QModelIndex &album, QDataStream &stream) const;
+  protected:
+    void startDrag(Qt::DropActions dropActions) override;
+    void keyPressEvent(QKeyEvent *event) override;
 
 };
 

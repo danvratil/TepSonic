@@ -27,27 +27,72 @@
 #include <taglib/tag.h>
 #include <taglib/tstring.h>
 
+#include <QCoreApplication>
 #include <QDebug>
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>
-#include <QModelIndex>
 #include <QSqlDatabase>
 #include <QSqlQuery>
-#include <QSqlDriver>
-#include <QSqlField>
 #include <QSqlError>
-#include <QSqlResult>
 #include <QHash>
 #include <QHashIterator>
+#include <QThread>
 
 using namespace TepSonic;
+
+namespace {
+
+bool pathIsUnderFolders(const QString &path, const QStringList &folders)
+{
+    for (const QString &folder : folders) {
+        const QString normalized = QDir(folder).absolutePath();
+        if (path == normalized || path.startsWith(normalized + QLatin1Char('/'))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+int ensureRowId(QSqlDatabase &db, const QString &table, const QString &column,
+                const QVariant &value)
+{
+    {
+        QSqlQuery query(db);
+        query.prepare(QStringLiteral("SELECT `id` FROM `%1` WHERE `%2` = :value")
+                      .arg(table, column));
+        query.bindValue(QLatin1String(":value"), value);
+        if (!query.exec()) {
+            qWarning() << "Failed to look up" << table << column << ":"
+                       << query.lastError().text();
+            return -1;
+        }
+        if (query.next()) {
+            return query.value(0).toInt();
+        }
+    }
+
+    QSqlQuery insert(db);
+    insert.prepare(QStringLiteral("INSERT INTO `%1`(`%2`) VALUES(:value)")
+                   .arg(table, column));
+    insert.bindValue(QLatin1String(":value"), value);
+    if (!insert.exec()) {
+        qWarning() << "Failed to insert into" << table << ":"
+                   << insert.lastError().text();
+        return -1;
+    }
+    return insert.lastInsertId().toInt();
+}
+
+} // namespace
 
 CollectionBuilder::CollectionBuilder():
     QObject(),
     QRunnable()
 {
+    // QObject must be deleted on the thread that owns it (main thread).
+    setAutoDelete(false);
 }
 
 void CollectionBuilder::run()
@@ -58,85 +103,99 @@ void CollectionBuilder::run()
         return;
     }
 
+    // Normalize folder paths once.
+    QStringList folders;
+    folders.reserve(m_folders.size());
+    for (const QString &folder : m_folders) {
+        folders << QDir(folder).absolutePath();
+    }
+    m_folders.clear();
+
     Q_EMIT buildingStarted();
 
     bool collectionsChanged = false;
-    qDebug() << "Starting collections update...";
+    qDebug() << "Starting collections update for" << folders;
 
-    QFileInfo fileInfo;
-    // List of files in database
+    // Thread-local connection (Qt SQL connections must not be shared across threads).
+    QSqlDatabase db = dbManager->connectionForCurrentThread();
+    if (!db.isOpen()) {
+        qWarning() << "Collection builder has no open database connection";
+        Q_EMIT buildingFinished();
+        return;
+    }
+
+    // Existing tracks that live under the folders we are scanning.
     QHash<QString, uint> dbFiles;
-    const QStringList filters = SupportedFormats::extensionsList();
     {
-        // Populate dbFiles map by ALL tracks from db
-        QSqlQuery query(dbManager->sqlDb());
-        query.prepare(QLatin1String("SELECT filename, mtime FROM tracks WHERE filename LIKE :folder"));
-        query.bindValue(QLatin1String(":folder"), QString::fromLatin1("%1%%").arg(m_folders.first()));
-        query.exec();
-        while (query.next()) {
-            dbFiles.insert(query.value(0).toString(), query.value(1).toUInt());
+        QSqlQuery query(db);
+        if (!query.exec(QLatin1String("SELECT `filename`, `mtime` FROM `tracks`"))) {
+            qWarning() << "Failed to load tracks from DB:" << query.lastError().text();
+        } else {
+            while (query.next()) {
+                const QString filename = query.value(0).toString();
+                if (pathIsUnderFolders(filename, folders)) {
+                    dbFiles.insert(filename, query.value(1).toUInt());
+                }
+            }
         }
     }
 
-    QSqlDatabase db = dbManager->sqlDb();
+    const QStringList filters = SupportedFormats::extensionsList();
+
     db.transaction();
 
-    QHash<QString, int> atirts;
-    do {
-        QDir dirlist(m_folders.takeFirst());
+    for (const QString &folder : folders) {
+        QDir dirlist(folder);
         dirlist.setNameFilters(filters);
 
         QDirIterator dirIterator(dirlist, QDirIterator::Subdirectories);
         while (dirIterator.hasNext()) {
             dirIterator.next();
-            fileInfo = dirIterator.fileInfo();
-            if (fileInfo.isFile()) {
-                // If the file is not in database then insert
-                if (!dbFiles.contains(fileInfo.filePath())) {
-                    insertTrack(fileInfo.absoluteFilePath());
-                    dbFiles.remove(fileInfo.filePath());
-                    collectionsChanged = true;
-                }
-
-                // If the file is in database but has another mtime then update it
-                if ((dbFiles.contains(fileInfo.filePath())) &&
-                        (dbFiles[fileInfo.filePath()] != fileInfo.lastModified().toSecsSinceEpoch())) {
-                    updateTrack(fileInfo.absoluteFilePath());
-                    dbFiles.remove(fileInfo.filePath());
-                    collectionsChanged = true;
-                }
-
-                // If the file is in database and was not changed then do nothing and just
-                // proclaim it processed
-                if ((dbFiles.contains(fileInfo.filePath())) &&
-                        (dbFiles[fileInfo.filePath()] == fileInfo.lastModified().toSecsSinceEpoch())) {
-                    dbFiles.remove(fileInfo.filePath());
-                }
-
+            const QFileInfo fileInfo = dirIterator.fileInfo();
+            if (!fileInfo.isFile()) {
+                continue;
             }
 
-        }
-    } while (m_folders.size() > 0);
+            const QString absolutePath = fileInfo.absoluteFilePath();
+            const uint mtime = fileInfo.lastModified().toSecsSinceEpoch();
 
-    // Get files that are in DB but not on harddrive
+            if (!dbFiles.contains(absolutePath)) {
+                insertTrack(db, absolutePath);
+                collectionsChanged = true;
+            } else if (dbFiles.value(absolutePath) != mtime) {
+                updateTrack(db, absolutePath);
+                collectionsChanged = true;
+            }
+
+            dbFiles.remove(absolutePath);
+        }
+    }
+
+    // Files that are still in the DB map were not found on disk.
     QHashIterator<QString, uint> i(dbFiles);
     while (i.hasNext()) {
         i.next();
-        removeTrack(i.key());
+        removeTrack(db, i.key());
         collectionsChanged = true;
     }
     dbFiles.clear();
 
-    // Check for interprets/albums/genres... that are not used anymore
-    cleanUpDatabase();
+    cleanUpDatabase(db);
 
-    // Now write all data to the disk
-    db.commit();
+    if (!db.commit()) {
+        qWarning() << "Failed to commit collection rebuild:" << db.lastError().text();
+        db.rollback();
+    }
 
-    /* If anything has changed in collections, this signal will
-        cause CollectionBrowser to be repopulated */
     if (collectionsChanged) {
         Q_EMIT collectionChanged();
+    }
+
+    // Drop the thread-local connection if we opened one on a worker thread.
+    if (QThread::currentThread() != QCoreApplication::instance()->thread()) {
+        const QString name = db.connectionName();
+        db = QSqlDatabase(); // release reference before removeDatabase
+        QSqlDatabase::removeDatabase(name);
     }
 
     Q_EMIT buildingFinished();
@@ -147,31 +206,30 @@ void CollectionBuilder::rebuildFolder(const QStringList &folder)
     m_folders.append(folder);
 }
 
-void CollectionBuilder::insertTrack(const QString &filename)
+void CollectionBuilder::insertTrack(QSqlDatabase &db, const QString &filename)
 {
     const QFileInfo fileInfo(filename);
-    const QString fname = fileInfo.filePath();
+    const QString fname = fileInfo.absoluteFilePath();
     const uint mtime = fileInfo.lastModified().toSecsSinceEpoch();
 
     const TagLib::FileRef f(fname.toLocal8Bit().constData());
     // FileRef::isNull() is not enough sometimes. Let's check the tag() too...
     if (f.isNull() || !f.tag()) {
-        qDebug() << filename << "cannot be registered in the collection. TagLib.";
-        // to prevent crash calling f.tag() if it's NULL
+        qDebug() << filename << "cannot be registered in the collection (TagLib).";
         return;
     }
 
-    uint trackNo = f.tag()->track();
-    QString interpret = QString::fromLatin1(f.tag()->artist().toCString(true));
-    QString album = QString::fromLatin1(f.tag()->album().toCString(true));
-    QString title = QString::fromLatin1(f.tag()->title().toCString(true));
-    uint year = f.tag()->year();
-    QString genre = QString::fromLatin1(f.tag()->genre().toCString(true));
-    uint length = f.audioProperties()->lengthInSeconds();
-    int bitrate = f.audioProperties()->bitrate();
+    const uint trackNo = f.tag()->track();
+    QString interpret = QString::fromUtf8(f.tag()->artist().toCString(true));
+    QString album = QString::fromUtf8(f.tag()->album().toCString(true));
+    QString title = QString::fromUtf8(f.tag()->title().toCString(true));
+    const uint year = f.tag()->year();
+    QString genre = QString::fromUtf8(f.tag()->genre().toCString(true));
+    const uint length = f.audioProperties() ? f.audioProperties()->lengthInSeconds() : 0;
+    const int bitrate = f.audioProperties() ? f.audioProperties()->bitrate() : 0;
 
     if (interpret.isEmpty()) {
-        interpret = tr("Unkown artist");
+        interpret = tr("Unknown artist");
     }
     if (album.isEmpty()) {
         album = tr("Unknown album");
@@ -179,180 +237,111 @@ void CollectionBuilder::insertTrack(const QString &filename)
     if (title.isEmpty()) {
         title = fileInfo.baseName();
     }
-
-    bool albumInserted = false;
-
-    QSqlField data(QLatin1String("col"), QMetaType(QMetaType::QString));
-    {
-        data.setValue(album);
-        album = DatabaseManager::instance()->sqlDb().driver()->formatValue(data, false);
-        QSqlQuery query(DatabaseManager::instance()->sqlDb());
-        query.prepare(QLatin1String("SELECT `id` FROM `albums` WHERE `album`=:album"));
-        query.bindValue(QLatin1String(":album"), album);
-        query.exec();
-        query.next();
-        if (!query.isValid()) {
-            QSqlQuery query(DatabaseManager::instance()->sqlDb());
-            query.prepare(QLatin1String("INSERT INTO `albums`(`album`,`tracksCnt`,`totalLength`) "
-                                        "VALUES(:album, 1, :length)"));
-            query.bindValue(QLatin1String(":album"), album);
-            query.bindValue(QLatin1String(":length"), length);
-            query.exec();
-            albumInserted = true;
-        } else {
-            data.setValue(query.value(0).toString());
-            const QString albumID = DatabaseManager::instance()->sqlDb().driver()->formatValue(data, false);
-            QSqlQuery query(DatabaseManager::instance()->sqlDb());
-            query.prepare(QLatin1String("UPDATE `albums` "
-                                        "SET `tracksCnt`=`tracksCnt`+1,"
-                                        "    `totalLength`=`totalLength`+:length "
-                                        "WHERE `id`=:albumId"));
-            query.bindValue(QLatin1String(":length"), length);
-            query.bindValue(QLatin1String(":albumId"), albumID.toInt());
-            query.exec();
-        }
+    if (genre.isEmpty()) {
+        genre = tr("Unknown genre");
     }
 
-    {
-        data.setValue(genre);
-        genre = DatabaseManager::instance()->sqlDb().driver()->formatValue(data, false);
-        QSqlQuery query(DatabaseManager::instance()->sqlDb());
-        query.prepare(QLatin1String("SELECT COUNT(*) FROM `genres` WHERE `genre`=:genre"));
-        query.bindValue(QLatin1String(":genre"), genre);
-        query.exec();
-        query.next();
-        if (query.value(0).toInt() == 0) {
-            QSqlQuery insertQuery(DatabaseManager::instance()->sqlDb());
-            insertQuery.prepare(QLatin1String("INSERT INTO `genres`(`genre`) VALUES(:genre)"));
-            insertQuery.bindValue(QLatin1String(":genre"), genre);
-            insertQuery.exec();
-        }
+    const int albumId = ensureRowId(db, QLatin1String("albums"), QLatin1String("album"), album);
+    const int genreId = ensureRowId(db, QLatin1String("genres"), QLatin1String("genre"), genre);
+    const int interpretId = ensureRowId(db, QLatin1String("interprets"),
+                                        QLatin1String("interpret"), interpret);
+    const int yearId = ensureRowId(db, QLatin1String("years"), QLatin1String("year"), year);
+
+    if (albumId < 0 || genreId < 0 || interpretId < 0 || yearId < 0) {
+        qWarning() << "Skipping track due to failed dimension insert:" << fname;
+        return;
     }
 
-    {
-        data.setValue(interpret);
-        interpret = DatabaseManager::instance()->sqlDb().driver()->formatValue(data, false);
-        QSqlQuery query(DatabaseManager::instance()->sqlDb());
-        query.prepare(QLatin1String("SELECT `id` FROM `interprets` WHERE `interpret`=:interpret"));
-        query.bindValue(QLatin1String(":interpret"), interpret);
-        query.exec();
-        query.next();
-        if (!query.isValid()) {
-            QSqlQuery insertQuery(DatabaseManager::instance()->sqlDb());
-            insertQuery.prepare(QLatin1String("INSERT INTO `interprets`(`interpret`,`albumsCnt`,`totalLength`) "
-                                        "VALUES(:interpret, 1, :length)")); 
-            insertQuery.bindValue(QLatin1String(":interpret"), interpret);
-            insertQuery.bindValue(QLatin1String(":length"), length);
-            insertQuery.exec();
-        } else {
-            QString albumsCntQuery;
-            if (albumInserted) {
-                albumsCntQuery = QLatin1String("`albumsCnt`=`albumsCnt`+1,");
-            } else {
-                albumsCntQuery = QLatin1String("");
-            }
-
-            data.setValue(query.value(0).toString());
-            const QString interpretID = DatabaseManager::instance()->sqlDb().driver()->formatValue(data, false);
-            QSqlQuery query(DatabaseManager::instance()->sqlDb());
-            query.prepare(QLatin1String("UPDATE `interprets` "
-                                        "SET ") + albumsCntQuery +
-                                        QLatin1String("    `totalLength`=`totalLength`+:length "
-                                        "WHERE `id`= :interpretID"));
-            query.bindValue(QLatin1String(":length"), length);
-            query.bindValue(QLatin1String(":interpretID"), interpretID);
-            query.exec();
-        }
-    }
-
-    QString s_year;
-    {
-        data.setValue(year);
-        s_year = DatabaseManager::instance()->sqlDb().driver()->formatValue(data, false);
-        QSqlQuery query(DatabaseManager::instance()->sqlDb());
-        query.prepare(QLatin1String("SELECT COUNT(*) FROM `years` WHERE `year`=:year"));
-        query.bindValue(QLatin1String(":year"), s_year.toInt());
-        query.exec();
-        query.next();
-        if (query.value(0).toInt() == 0) {
-            QSqlQuery query(DatabaseManager::instance()->sqlDb());
-            query.prepare(QLatin1String("INSERT INTO `years`(`year`) VALUES(:year)"));
-            query.bindValue(QLatin1String(":year"), s_year.toInt());
-            query.exec();
-        }
-    }
-
-    {
-        QSqlQuery query(DatabaseManager::instance()->sqlDb());
-        query.prepare(QLatin1String(
-                     "INSERT INTO `tracks`(`filename`,`trackname`,`track`,`length`,`interpret`,`album`,`year`,`genre`,`mtime`,`bitrate`)"
-                      "VALUES(:filename,"
-                      "       :trackname,"
-                      "       :track,"
-                      "       :length,"
-                      "       (SELECT `id` FROM `interprets` WHERE `interpret`=:interpret),"
-                      "       (SELECT `id` FROM `albums` WHERE `album`=:album),"
-                      "       (SELECT `id` FROM `years` WHERE `year`=:year),"
-                      "       (SELECT `id` FROM `genres` WHERE `genre`=:genre),"
-                      "       :mtime,"
-                      "       :bitrate);"));
-        query.bindValue(QLatin1String(":filename"), fname);
-        query.bindValue(QLatin1String(":tracnkane"), title);
-        query.bindValue(QLatin1String(":track"), trackNo);
-        query.bindValue(QLatin1String(":length"), length);
-        query.bindValue(QLatin1String(":interpret"), interpret);
-        query.bindValue(QLatin1String(":album"), album);
-        query.bindValue(QLatin1String(":year"), year);
-        query.bindValue(QLatin1String(":genre"), genre);
-        query.bindValue(QLatin1String(":mtime"), mtime);
-        query.bindValue(QLatin1String(":bitrate"), bitrate);
-        query.exec();
-    }
-
-}
-
-void CollectionBuilder::updateTrack(const QString &filename)
-{
-    // Do you know any faster way to do it? :-)
-    removeTrack(filename);
-    insertTrack(filename);
-}
-
-void CollectionBuilder::removeTrack(const QString &filename)
-{
-    const QFileInfo fileInfo(filename);
-    QString fname = fileInfo.filePath();
-
-    QSqlField data(QLatin1String("col"), QMetaType(QMetaType::QString));
-    data.setValue(fname);
-    fname = DatabaseManager::instance()->sqlDb().driver()->formatValue(data, false);
-    QSqlQuery query(DatabaseManager::instance()->sqlDb());
-    query.prepare(QLatin1String("DELETE FROM `tracks` WHERE `filename`=:filename"));
+    QSqlQuery query(db);
+    query.prepare(QLatin1String(
+        "INSERT INTO `tracks`(`filename`,`trackname`,`track`,`length`,"
+        "                     `interpret`,`album`,`year`,`genre`,`mtime`,`bitrate`)"
+        "VALUES(:filename, :trackname, :track, :length,"
+        "       :interpret, :album, :year, :genre, :mtime, :bitrate)"));
     query.bindValue(QLatin1String(":filename"), fname);
-    query.exec();
+    query.bindValue(QLatin1String(":trackname"), title);
+    query.bindValue(QLatin1String(":track"), trackNo);
+    query.bindValue(QLatin1String(":length"), length);
+    query.bindValue(QLatin1String(":interpret"), interpretId);
+    query.bindValue(QLatin1String(":album"), albumId);
+    query.bindValue(QLatin1String(":year"), yearId);
+    query.bindValue(QLatin1String(":genre"), genreId);
+    query.bindValue(QLatin1String(":mtime"), mtime);
+    query.bindValue(QLatin1String(":bitrate"), bitrate);
+
+    if (!query.exec()) {
+        qWarning() << "Failed to insert track" << fname << ":" << query.lastError().text();
+    }
 }
 
-void CollectionBuilder::cleanUpDatabase()
+void CollectionBuilder::updateTrack(QSqlDatabase &db, const QString &filename)
 {
-    QSqlDatabase db = DatabaseManager::instance()->sqlDb();
+    // Re-read tags from scratch.
+    removeTrack(db, filename);
+    insertTrack(db, filename);
+}
 
+void CollectionBuilder::removeTrack(QSqlDatabase &db, const QString &filename)
+{
+    QSqlQuery query(db);
+    query.prepare(QLatin1String("DELETE FROM `tracks` WHERE `filename` = :filename"));
+    query.bindValue(QLatin1String(":filename"), QFileInfo(filename).absoluteFilePath());
+    if (!query.exec()) {
+        qWarning() << "Failed to remove track" << filename << ":" << query.lastError().text();
+    }
+}
+
+void CollectionBuilder::cleanUpDatabase(QSqlDatabase &db)
+{
+    // Drop unused dimensions first.
     {
         QSqlQuery query(db);
-        query.exec(QLatin1String("DELETE FROM `albums` WHERE `id` NOT IN (SELECT `album` FROM `tracks` GROUP BY `album`);"));
+        query.exec(QLatin1String(
+            "DELETE FROM `albums` WHERE `id` NOT IN "
+            "(SELECT DISTINCT `album` FROM `tracks` WHERE `album` IS NOT NULL)"));
+    }
+    {
+        QSqlQuery query(db);
+        query.exec(QLatin1String(
+            "DELETE FROM `genres` WHERE `id` NOT IN "
+            "(SELECT DISTINCT `genre` FROM `tracks` WHERE `genre` IS NOT NULL)"));
+    }
+    {
+        QSqlQuery query(db);
+        query.exec(QLatin1String(
+            "DELETE FROM `interprets` WHERE `id` NOT IN "
+            "(SELECT DISTINCT `interpret` FROM `tracks` WHERE `interpret` IS NOT NULL)"));
+    }
+    {
+        QSqlQuery query(db);
+        query.exec(QLatin1String(
+            "DELETE FROM `years` WHERE `id` NOT IN "
+            "(SELECT DISTINCT `year` FROM `tracks` WHERE `year` IS NOT NULL)"));
     }
 
+    // Recompute denormalized counters for albums and artists.
+    // Artist stats only count non-VA albums (albums with a single artist).
     {
         QSqlQuery query(db);
-        query.exec(QLatin1String("DELETE FROM `genres` WHERE `id` NOT IN (SELECT `genre` FROM `tracks` GROUP BY `genre`);"));
+        query.exec(QLatin1String(
+            "UPDATE `albums` SET"
+            "  `tracksCnt` = (SELECT COUNT(*) FROM `tracks` WHERE `tracks`.`album` = `albums`.`id`),"
+            "  `totalLength` = (SELECT COALESCE(SUM(`length`), 0) FROM `tracks`"
+            "                   WHERE `tracks`.`album` = `albums`.`id`)"));
     }
-
     {
         QSqlQuery query(db);
-        query.exec(QLatin1String("DELETE FROM `interprets` WHERE `id` NOT IN (SELECT `interpret` FROM `tracks` GROUP BY `interpret`);"));
-    }
-
-    {
-        QSqlQuery query(db);
-        query.exec(QLatin1String("DELETE FROM `years` WHERE `id` NOT IN (SELECT `year` FROM `tracks` GROUP BY `year`);"));
+        query.exec(QLatin1String(
+            "UPDATE `interprets` SET"
+            "  `albumsCnt` = ("
+            "      SELECT COUNT(DISTINCT `tracks`.`album`) FROM `tracks`"
+            "      WHERE `tracks`.`interpret` = `interprets`.`id`"
+            "        AND `tracks`.`album` NOT IN (SELECT `album` FROM `view_various_artists`)"
+            "  ),"
+            "  `totalLength` = ("
+            "      SELECT COALESCE(SUM(`tracks`.`length`), 0) FROM `tracks`"
+            "      WHERE `tracks`.`interpret` = `interprets`.`id`"
+            "        AND `tracks`.`album` NOT IN (SELECT `album` FROM `view_various_artists`)"
+            "  )"));
     }
 }

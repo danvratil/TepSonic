@@ -506,7 +506,8 @@ void MainWindow::setupCollections()
     m_ui->collectionView->enableCollections();
 
     connect(m_ui->collectionView, &CollectionView::doubleClicked,
-            this, &MainWindow::onCollectionViewDoubleClicked);
+            this, &MainWindow::onCollectionViewDoubleClicked,
+            Qt::UniqueConnection);
 
     // Since we disabled the Proxy model, no search inputs are needed
     m_ui->label_2->hide();
@@ -574,9 +575,9 @@ void MainWindow::setStopTrackClicked()
 
 void MainWindow::onCollectionViewDoubleClicked(const QModelIndex& index)
 {
-    // FIXME: Share MetaData
-    const QString file = index.data(CollectionModel::FilePathRole).toString();
-    if (!file.isEmpty()) {
-        Player::instance()->playlist()->insert(QStringList() << file);
+    // Expand artist/album nodes into their tracks; tracks add themselves.
+    const QStringList files = m_ui->collectionView->collectTracks(index);
+    if (!files.isEmpty()) {
+        Player::instance()->playlist()->insert(files);
     }
 }

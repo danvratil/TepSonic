@@ -27,12 +27,14 @@
 #include <QHeaderView>
 #include <QDebug>
 #include <QList>
+#include <QSet>
 #include <QStringList>
 #include <QUrl>
 #include <QFileInfo>
 #include <QDropEvent>
 #include <QDrag>
 #include <QMimeData>
+#include <QKeyEvent>
 
 using namespace TepSonic;
 
@@ -65,15 +67,24 @@ CollectionView::~CollectionView()
 void CollectionView::disableCollections()
 {
     QAbstractItemModel *m = model();
-    setModel(0);
-    m->deleteLater();
+    setModel(nullptr);
+    if (m) {
+        m->deleteLater();
+    }
 }
 
 void CollectionView::enableCollections()
 {
-    if (!model()) {
-        setModel(new CollectionModel(this));
+    if (model()) {
+        return;
     }
+
+    CollectionModel *collectionModel = new CollectionModel(this);
+    setModel(collectionModel);
+
+    // Refresh the view when the builder finishes re-scanning the library.
+    connect(TaskManager::instance(), &TaskManager::collectionsRebuilt,
+            collectionModel, &CollectionModel::clear);
 }
 
 void CollectionView::startDrag(Qt::DropActions actions)
@@ -82,27 +93,22 @@ void CollectionView::startDrag(Qt::DropActions actions)
 
     const QModelIndexList indexes = selectedIndexes();
 
-    QString filename;
-
     QMimeData *mimeData = new QMimeData;
     QByteArray encodedData;
-    QDataStream stream(&encodedData, QIODevice::WriteOnly);;
+    QDataStream stream(&encodedData, QIODevice::WriteOnly);
 
+    QSet<QString> seen;
     for (const QModelIndex &index : indexes) {
-        CollectionModel::NodeType nodeType
-            = static_cast<CollectionModel::NodeType>(index.data(CollectionModel::NodeTypeRole).toUInt());
-        if (nodeType == CollectionModel::TrackNodeType) {
-            stream << index.data(CollectionModel::FilePathRole).toString();
-        } else if (nodeType == CollectionModel::AlbumNodeType) {
-            loadAlbum(index, stream);
-        } else if (nodeType == CollectionModel::ArtistNodeType) {
-            const int albumsCount = model()->rowCount(index);
-            for (int i = 0; i < albumsCount; ++i) {
-                const QModelIndex album = model()->index(i, 0, index);
-                loadAlbum(album, stream);
+        // Only handle column 0 to avoid duplicates from multi-column selection.
+        if (index.column() != 0) {
+            continue;
+        }
+        for (const QString &path : collectTracks(index)) {
+            if (seen.contains(path)) {
+                continue;
             }
-        } else {
-            Q_ASSERT(!"Invalid nodeType");
+            seen.insert(path);
+            stream << path;
         }
     }
 
@@ -112,21 +118,23 @@ void CollectionView::startDrag(Qt::DropActions actions)
     drag->exec(Qt::CopyAction);
 }
 
-void CollectionView::loadAlbum(const QModelIndex &album, QDataStream &stream) const
+QStringList CollectionView::collectTracks(const QModelIndex &index) const
 {
-    const int childrenCount = model()->rowCount(album);
-    for (int i = 0; i < childrenCount; ++i) {
-        const QModelIndex child = model()->index(i, 0, album);
-        stream << child.data(CollectionModel::FilePathRole).toString();
+    CollectionModel *collectionModel = qobject_cast<CollectionModel *>(model());
+    if (!collectionModel || !index.isValid()) {
+        return QStringList();
     }
+    return collectionModel->tracksForIndex(index);
 }
 
 void CollectionView::keyPressEvent(QKeyEvent* event)
 {
     // When 'delete' pressed, remove selected row from collections
-    if (event->matches(QKeySequence::Delete)) {
-        model()->removeRow(selectionModel()->currentIndex().row(),
-                           selectionModel()->currentIndex().parent());
+    if (event->matches(QKeySequence::Delete) && model() && selectionModel()) {
+        const QModelIndex current = selectionModel()->currentIndex();
+        if (current.isValid()) {
+            model()->removeRow(current.row(), current.parent());
+        }
     }
 
     QTreeView::keyPressEvent(event);

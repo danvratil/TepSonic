@@ -30,7 +30,7 @@
 /* When connecting to DB, we automatically checked for DB revision. When the numbers
    don't match, the DB is dropped and collections are rebuilt
 */
-#define _DBREVISION "8"
+#define _DBREVISION "9"
 
 namespace TepSonic
 {
@@ -45,6 +45,17 @@ class TEPSONIC_CORE_EXPORT DatabaseManager
 
     const QSqlDatabase& sqlDb() const {
         return m_sqlDb;
+    }
+
+    /**
+     * Returns a QSqlDatabase connection that is safe to use from the calling thread.
+     * Qt SQL connections must not be shared across threads; workers should call this
+     * instead of sqlDb().
+     */
+    QSqlDatabase connectionForCurrentThread() const;
+
+    QString databaseFilePath() const {
+        return m_sqlDb.databaseName();
     }
 
     bool connectionAvailable() {

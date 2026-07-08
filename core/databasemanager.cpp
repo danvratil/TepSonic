@@ -20,11 +20,13 @@
 #include "databasemanager.h"
 #include "settings.h"
 
+#include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QSettings>
 #include <QMutex>
+#include <QThread>
 
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -46,10 +48,42 @@ DatabaseManager *DatabaseManager::instance()
     return s_instance;
 }
 
-
 DatabaseManager::DatabaseManager()
 {
     connectToDB();
+}
+
+DatabaseManager::~DatabaseManager()
+{
+    if (m_sqlDb.isOpen()) {
+        m_sqlDb.close();
+    }
+}
+
+QSqlDatabase DatabaseManager::connectionForCurrentThread() const
+{
+    // Default connection is owned by the main thread.
+    if (QThread::currentThread() == QCoreApplication::instance()->thread()) {
+        return m_sqlDb;
+    }
+
+    const QString name = QStringLiteral("tepsonic_db_%1")
+            .arg(reinterpret_cast<quintptr>(QThread::currentThreadId()));
+
+    if (QSqlDatabase::contains(name)) {
+        QSqlDatabase existing = QSqlDatabase::database(name);
+        if (existing.isOpen()) {
+            return existing;
+        }
+    }
+
+    QSqlDatabase db = QSqlDatabase::addDatabase(QLatin1String("QSQLITE"), name);
+    db.setDatabaseName(m_sqlDb.databaseName());
+    if (!db.open()) {
+        qWarning() << "Failed to open thread-local collection DB connection:"
+                    << db.lastError().text();
+    }
+    return db;
 }
 
 void DatabaseManager::connectToDB()
@@ -80,7 +114,8 @@ void DatabaseManager::connectToDB()
             tables.contains(QLatin1String("tracks")) &&
             tables.contains(QLatin1String("years")) &&
             tables.contains(QLatin1String("db_rev")) &&
-            tables.contains(QLatin1String("view_tracks")))) {
+            tables.contains(QLatin1String("view_tracks")) &&
+            tables.contains(QLatin1String("view_various_artists")))) {
         initDb();
     }
 
@@ -125,8 +160,7 @@ void DatabaseManager::initDb()
                "    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,"
                "    `album` TEXT NOT NULL,"
                "    `tracksCnt` INTEGER NOT NULL DEFAULT(0),"
-               "    `totalLength` INTEGER NOT NULL DEFAULT(0),"
-               "    `showInVA` INTEGER NOT NULL DEFAULT(0));"));
+               "    `totalLength` INTEGER NOT NULL DEFAULT(0));"));
 
     query.exec(QLatin1String("CREATE TABLE `tracks` ("
                "    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,"
@@ -168,4 +202,13 @@ void DatabaseManager::initDb()
                "    LEFT JOIN `genres` ON `tracks`.`genre` = `genres`.`id`"
                "    LEFT JOIN `albums` ON `tracks`.`album` = `albums`.`id`"
                "    LEFT JOIN `years` ON `tracks`.`year` = `years`.`id`;"));
+
+    // Albums that have tracks by more than one artist.
+    query.exec(QLatin1String("CREATE VIEW `view_various_artists` AS"
+               "    SELECT `album` AS `album`,"
+               "           COUNT(*) AS `tracksCnt`,"
+               "           SUM(`length`) AS `totalLength`"
+               "    FROM `tracks`"
+               "    GROUP BY `album`"
+               "    HAVING COUNT(DISTINCT `interpret`) > 1;"));
 }

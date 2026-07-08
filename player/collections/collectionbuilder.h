@@ -48,7 +48,7 @@ class CollectionBuilder : public QObject, public QRunnable
     /*!
       Main thread method. Loads data from database and populates the model
     */
-    void run();
+    void run() override;
 
   public Q_SLOTS:
     //! Wake the thread and load given folder.
@@ -69,31 +69,16 @@ class CollectionBuilder : public QObject, public QRunnable
     QStringList m_folders;
 
     //! Load informations about given file and store it in database
-    /*!
-      \param filename File to process
-      \param    sqlDb Pointer to SQL connection to be used
-    */
-    void insertTrack(const QString &filename);
+    void insertTrack(QSqlDatabase &db, const QString &filename);
 
     //! Load new informations about given file and update the database
-    /*!
-      \param filename File to process
-      \param sqlDb Pointer to SQL connection to be used
-    */
-    void updateTrack(const QString &filename);
+    void updateTrack(QSqlDatabase &db, const QString &filename);
 
     //! Remove given track from database
-    /*!
-      \param filename File to process
-      \param sqlDb Pointer to SQL connection to be used
-    */
-    void removeTrack(const QString &filename);
+    void removeTrack(QSqlDatabase &db, const QString &filename);
 
     //! Check for interprets/albums/genres...that are not used anymore
-    /*!
-      \param sqlDb Pointer to SQL connection to be used
-    */
-    void cleanUpDatabase();
+    void cleanUpDatabase(QSqlDatabase &db);
 };
 
 #endif // COLLECTIONBUILDER_H
